@@ -249,7 +249,7 @@
       '<label for="f5">العنوان بالتفصيل</label><textarea id="f5" name="address" required placeholder="الشارع، رقم العقار، علامة مميزة"></textarea><label for="f6" style="margin-top:8px">ملاحظات (اختياري)</label><input id="f6" name="note">' +
       '<h3 style="margin-top:18px">طريقة الدفع</h3><div class="pay">' +
       (hasW ? '<label class="o"><input type="radio" name="payment" value="wallet" checked> فودافون كاش (تحوّل ثم تؤكد التحويل)</label>' : '') + (hasI ? '<label class="o"><input type="radio" name="payment" value="instapay"' + (hasW ? '' : ' checked') + '> إنستا باي (QR أو رقم)</label>' : '') + '</div></form></div>' +
-      '<aside class="sticky"><div class="panel" style="margin-top:0"><h3>ملخص الطلب</h3><div class="sum" id="sum"></div><button class="blk lg" type="submit" form="co">تأكيد الطلب</button><p id="m"></p></div></aside></div>';
+      '<aside class="sticky"><div class="panel" style="margin-top:0"><h3>ملخص الطلب</h3><div class="sum" id="sum"></div><button class="blk lg" type="submit" form="co">تأكيد الطلب</button><p class="mut" style="margin-top:8px">كل الألوان متاحة للاختيار، والتوفر بيتأكد من فريقنا بعد الطلب.</p><p id="m"></p></div></aside></div>';
     app.innerHTML = h; coSummary(); prefill();
     if (fd) { var f2 = $('#co'); if (f2) { Object.keys(fd).forEach(function (n) { var el = f2.elements[n]; if (!el || fd[n] == null || fd[n] === '') return; if (el.length && el[0] && el[0].type === 'radio') { for (var i = 0; i < el.length; i++) el[i].checked = el[i].value === fd[n]; } else el.value = fd[n]; }); coSummary(); } window.scrollTo(0, sy); }
   }
@@ -277,7 +277,7 @@
   function done(r, f) {
     var o = { id: r.orderId, payment_method: r.payment, payment_status: 'pending', total_cents: r.total, items: r.items || [], name: f.name, phone: f.phone };
     app.innerHTML = '<div class="panel done"><div class="chk">' + ic('check') + '</div><h2>تم استلام طلبك</h2><p style="font-size:20px;margin:0 0 12px">رقم الطلب <b>#' + r.orderId + '</b></p><div class="sum"><div class="tot"><span>الإجمالي</span><span>' + egp(r.total) + '</span></div></div>' +
-      '<p class="mut">سنتواصل معك على ' + esc(f.phone) + ' لتأكيد الشحن. احتفظ برقم الطلب لمتابعته من «طلباتي».</p><div style="text-align:right">' + payBox(o, r.token) + '</div>' +
+      '<p class="mut">سنتواصل معك على ' + esc(f.phone) + ' لتأكيد الشحن. احتفظ برقم الطلب لمتابعته من «طلباتي».</p><p class="mut">التوفر بيتأكد من فريقنا بعد الطلب قبل الشحن.</p><div style="text-align:right">' + payBox(o, r.token) + '</div>' +
       '<div class="row" style="justify-content:center">' + waOrderBtn(o) + '<a class="btn g" href="#/orders">متابعة طلباتي</a><a class="btn g" href="#/">متابعة التسوق</a></div></div>';
   }
   function login(reg) {

@@ -179,11 +179,12 @@ app.patch('/api/admin/colors/:id/stock', auth, can('colors'), wrap((req, res) =>
   audit(req.user.name, 'stock', { id: 0, name: 'لون ' + c.code }, `${c.stock == null ? '∞' : c.stock} → ${n == null ? '∞' : n} (رصيد لون)`);
   sweepAlerts().catch(() => {}); res.json({ ok: true });
 }));
-app.get('/api/products', (req, res) => res.json(catalog('active=1 AND hidden=0').map(({ stock, ...p }) => ({ ...p, oos: stock !== null && stock <= 0 }))));
+// كل المنتجات والألوان معروضة كمتاحة للاختيار؛ التوفر الفعلي يتأكد من الفريق بعد الطلب
+app.get('/api/products', (req, res) => res.json(catalog('active=1 AND hidden=0').map(({ stock, ...p }) => ({ ...p, oos: false }))));
 app.get('/api/colors', (req, res) => {
   const rows = db.prepare('SELECT id,code,line,name,hex,stock,(thumb IS NOT NULL) AS has_img FROM colors WHERE active=1').all()
     .sort((a, b) => a.line.localeCompare(b.line) || a.code.localeCompare(b.code, 'en', { numeric: true }));
-  res.json(rows.map(({ has_img, stock, ...c }) => (c = { ...c, oos: stock !== null && stock <= 0 }, has_img) ? { ...c, t: '/api/color-img/' + c.id + '?t=1', img: '/api/color-img/' + c.id } : c));
+  res.json(rows.map(({ has_img, stock, ...c }) => (c = { ...c, oos: false }, has_img) ? { ...c, t: '/api/color-img/' + c.id + '?t=1', img: '/api/color-img/' + c.id } : c));
 });
 app.get('/api/color-img/:id', (req, res) => {
   const c = db.prepare('SELECT image,thumb FROM colors WHERE id=?').get(Number(req.params.id));
@@ -336,7 +337,7 @@ app.get('/api/admin/backup', auth, can('settings'), wrap(async (req, res) => {
 const LOW_COLOR = 5; // تنبيه تيليجرام عندما يصل رصيد اللون إلى هذا الحد أو أقل
 const withItems = o => { const { token, ...r } = o; return { ...r, items: db.prepare('SELECT name,color,qty,price_cents FROM order_items WHERE order_id=?').all(o.id) }; };
 const createOrder = db.transaction((uid, lines, info, method) => {
-  const s = settings(), groups = new Map(), cq = {}, cmeta = {}, lows = [];
+  const s = settings(), groups = new Map(), lows = [];
   for (const l of lines) {
     const p = db.prepare('SELECT * FROM products WHERE id=? AND active=1 AND hidden=0').get(l.id);
     if (!p) throw new Error('منتج غير متاح حالياً');
@@ -345,34 +346,33 @@ const createOrder = db.transaction((uid, lines, info, method) => {
       const c = db.prepare('SELECT c.* FROM colors c JOIN product_colors pc ON pc.color_id=c.id WHERE c.id=? AND pc.product_id=? AND c.active=1').get(l.color, p.id);
       if (!c) throw new Error('اللون غير متاح لهذا المنتج: ' + p.name);
       color = c.name ? `${c.code} - ${c.name}` : c.code; cid = c.id;
-      if (c.stock !== null) {
-        if (c.stock <= 0) throw new Error('اللون غير متوفر حالياً: ' + c.code + ' (' + p.name + ')');
-        if (p.unit !== 'كيلو' || c.line === 'linen') { cq[c.id] = (cq[c.id] || 0) + l.qty; if (cq[c.id] > c.stock) throw new Error('الكمية المطلوبة غير متوفرة للون ' + c.code + ' (' + p.name + ')'); dec = l.qty; cmeta[c.id] = c; }
+      // كل الألوان قابلة للاختيار: الرصيد المسجل مرجع للفريق ولا يمنع الطلب.
+      // الخصم بالمتاح فعلياً (min) عشان الإرجاع عند الإلغاء يرجّع نفس الكمية بالظبط.
+      if (c.stock !== null && (p.unit !== 'كيلو' || c.line === 'linen')) {
+        const take = Math.min(l.qty, Math.max(0, c.stock));
+        if (take > 0) db.prepare('UPDATE colors SET stock=stock-? WHERE id=?').run(take, c.id);
+        dec = take; lows.push({ id: c.id, code: c.code, line: c.line, before: c.stock, after: c.stock - take });
       }
     }
     const g = groups.get(p.id) || { p, q: 0, items: [] };
     g.q += l.qty; g.items.push([color, l.qty, cid, dec]); groups.set(p.id, g);
   }
-  // خصم رصيد كل لون (ذري داخل نفس الترانزاكشن، ولا يسمح بالسالب)
-  for (const [id, q] of Object.entries(cq)) {
-    const c = cmeta[id]; if (!c) continue;
-    if (db.prepare('UPDATE colors SET stock=stock-? WHERE id=? AND stock>=?').run(q, id, q).changes !== 1) throw new Error('الكمية المطلوبة غير متوفرة للون ' + c.code);
-    lows.push({ id: Number(id), code: c.code, line: c.line, before: c.stock, after: c.stock - q });
-  }
   let sub = 0; const rows = [], moves = [];
   for (const { p, q, items } of groups.values()) {
+    let ptake = 0;
     if (p.stock !== null) {
-      if (p.stock < q) throw new Error('الكمية غير متوفرة: ' + p.name + (p.stock ? ` (المتاح ${p.stock})` : ''));
-      db.prepare('UPDATE products SET stock=stock-? WHERE id=?').run(q, p.id); moves.push([p, q]);
+      ptake = Math.min(q, Math.max(0, p.stock));
+      if (ptake > 0) db.prepare('UPDATE products SET stock=stock-? WHERE id=?').run(ptake, p.id);
+      moves.push([p, ptake]);
     }
-    const u = tier(p, q, s); sub += u * q; items.forEach(([c, n, cid, dec]) => rows.push([p, c, n, u, cid, dec]));
+    const u = tier(p, q, s); sub += u * q; items.forEach(([c, n, cid, dec]) => rows.push([p, c, n, u, cid, dec, ptake]));
   }
   const zone = db.prepare('SELECT name FROM zones WHERE name=? AND active=1').get(info.governorate);
   if (!zone) throw new Error('اختر المحافظة');
   const ship = 0, token = crypto.randomBytes(12).toString('hex');
   const oid = Number(db.prepare('INSERT INTO orders(user_id,total_cents,shipping_cents,payment_method,name,phone,governorate,area,address,note,token) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
     .run(uid, sub + ship, ship, method, info.name, info.phone, info.governorate, info.area, info.address, info.note, token).lastInsertRowid);
-  rows.forEach(([p, c, n, u, cid, dec]) => db.prepare('INSERT INTO order_items(order_id,product_id,name,color,qty,price_cents,color_id,color_dec) VALUES(?,?,?,?,?,?,?,?)').run(oid, p.id, p.name, c, n, u, cid, dec));
+  rows.forEach(([p, c, n, u, cid, dec, pd]) => db.prepare('INSERT INTO order_items(order_id,product_id,name,color,qty,price_cents,color_id,color_dec,prod_dec) VALUES(?,?,?,?,?,?,?,?,?)').run(oid, p.id, p.name, c, n, u, cid, dec, pd));
   moves.forEach(([p, q]) => audit('عميل', 'stock', p, `${p.stock} → ${p.stock - q} (طلب #${oid})`));
   return { id: oid, sub, ship, total: sub + ship, token, lows };
 });
@@ -454,10 +454,11 @@ app.patch('/api/admin/orders/:id', auth, can('orders'), wrap((req, res) => {
   db.transaction(() => {
     const o = db.prepare('SELECT status FROM orders WHERE id=?').get(id); if (!o) return;
     if (status === 'cancelled' && o.status !== 'cancelled')
-      db.prepare('SELECT i.product_id,SUM(i.qty) q,p.name,p.stock FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=? GROUP BY i.product_id').all(id).forEach(i => {
-        if (i.stock === null) return; db.prepare('UPDATE products SET stock=stock+? WHERE id=?').run(i.q, i.product_id);
+      db.prepare('SELECT i.product_id,SUM(COALESCE(i.prod_dec,i.qty)) q,p.name,p.stock FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=? GROUP BY i.product_id').all(id).forEach(i => {
+        if (i.stock === null || !i.q) return; db.prepare('UPDATE products SET stock=stock+? WHERE id=?').run(i.q, i.product_id);
         audit(req.user.name, 'stock', { id: i.product_id, name: i.name }, `${i.stock} → ${i.stock + i.q} (إلغاء طلب #${id})`);
       });
+    if (status === 'cancelled' && o.status !== 'cancelled') db.prepare('UPDATE order_items SET prod_dec=0 WHERE order_id=?').run(id);
     if (status === 'cancelled' && o.status !== 'cancelled')
       db.prepare('SELECT id,color_id,color_dec FROM order_items WHERE order_id=? AND color_dec>0 AND color_id IS NOT NULL').all(id).forEach(i => {
         const c = db.prepare('SELECT code,stock FROM colors WHERE id=?').get(i.color_id);

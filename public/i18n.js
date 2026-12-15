@@ -2,6 +2,8 @@
 (function () {
   if (document.documentElement.lang !== 'en') return;
   var D = {
+    'كل الألوان متاحة للاختيار، والتوفر بيتأكد من فريقنا بعد الطلب.': 'Every color can be selected; our team confirms availability after you order.',
+    'التوفر بيتأكد من فريقنا بعد الطلب قبل الشحن.': 'Our team confirms availability after you order, before shipping.',
     'تخطَّ إلى المحتوى': 'Skip to content', 'برايت للخيوط': 'Bright Threads', 'بحث': 'Search',
     'ابحث عن منتج أو كود لون: W001، كروشيه…': 'Search a product or color code: W001, crochet…',
     'برايت للخيوط — متجر الجملة والقطاعي': 'Bright Threads — wholesale & retail store',

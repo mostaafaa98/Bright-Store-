@@ -19,13 +19,13 @@ module.exports = function (db, settings) {
     const by = {}; pc.forEach(x => (by[x.product_id] = by[x.product_id] || []).push(byId[x.color_id]));
     products.forEach(p => {
       p.colors = (by[p.id] || []).filter(Boolean);
-      p.available = (p.stock === null || p.stock > 0) && (!p.has_colors || p.colors.some(c => c.stock === null || c.stock > 0));
+      p.available = true; // كل الألوان متاحة للاختيار؛ التوفر بيتأكد من الفريق بعد الطلب
     });
     const zones = db.prepare('SELECT name,fee_cents FROM zones WHERE active=1 ORDER BY sort').all();
     return { s, products, colors, zones };
   }
   const waLink = (s, text) => s.whatsapp_number ? 'https://wa.me/' + s.whatsapp_number + (text ? '?text=' + encodeURIComponent(text) : '') : '';
-  const pinfo = (p, s) => p.name + ' — ' + egp(p.p_retail) + ' / ' + p.unit + (+s.half_min ? ' (نصف جملة من ' + s.half_min + ': ' + egp(p.p_half) + '، جملة من ' + s.whole_min + ': ' + egp(p.p_whole) + ')' : '') + (p.available ? '' : ' — غير متوفر حالياً');
+  const pinfo = (p, s) => p.name + ' — ' + egp(p.p_retail) + ' / ' + p.unit + (+s.half_min ? ' (نصف جملة من ' + s.half_min + ': ' + egp(p.p_half) + '، جملة من ' + s.whole_min + ': ' + egp(p.p_whole) + ')' : '');
 
   const TOPICS = [
     ['كروشيه', /كروشي|كروشيه|كروشية|crochet/], ['تطريز', /تطريز|مالونيه|مالونى|ملونيه|floss|embroider/],
@@ -55,7 +55,7 @@ module.exports = function (db, settings) {
         if (!hits.length) { missing.push(t.full); continue; }
         for (const c of hits) {
           const ps = products.filter(p => p.colors.some(x => x.id === c.id));
-          const ok = c.stock === null || c.stock > 0;
+          const ok = true; // كل الألوان متاحة للاختيار
           ps.forEach(p => {
             const k = p.id + ':' + c.id; if (seen.has(k)) return; seen.add(k);
             items.push({ pid: p.id, cid: c.id, code: c.code, product: p.name, unit: p.unit, ok, price: p.p_retail });
@@ -92,7 +92,7 @@ module.exports = function (db, settings) {
     }
     if (/تخفيض|عروض|كوبون|كود خصم/.test(last)) { out.reply = 'العروض والخصومات الخاصة بتتحدد مع فريقنا مباشرة، وأسعار الجملة بتنزل أوتوماتيك مع الكمية.'; return handoff('عايز أسأل عن عروض أو خصومات'); }
     if (/رجيع|استرجاع|استبدال|مرتجع|ضمان|شكوي|مشكله|اتاخر|تتبع|اوردر|طلبي/.test(last)) { out.reply = 'في الموضوع ده الأفضل تكلم فريقنا مباشرة على واتساب وهيتابعوا معاك بنفسهم.'; return handoff('عندي استفسار عن طلب أو مشكلة'); }
-    if (/ستوك|مخزون|متوفر|موجود|فاضل|خلص/.test(last) && !TOPICS.some(t => t[1].test(last))) { out.reply = 'قولي اسم المنتج أو كود اللون وأقولك لو متوفر. الألوان الغير متوفرة بتظهر باهتة وما ينفعش تتختار.'; return out; }
+    if (/ستوك|مخزون|متوفر|موجود|فاضل|خلص/.test(last) && !TOPICS.some(t => t[1].test(last))) { out.reply = 'كل الألوان والأكواد متاحة للاختيار على الموقع، وفريقنا بيأكد التوفر الفعلي بعد ما تبعت الطلب. قولي اسم المنتج أو كود اللون وأجهزلك التفاصيل.'; return out; }
 
     // ترشيح منتجات
     let topic = TOPICS.find(t => t[1].test(last)) || (/^(و|طيب|ايه|كمان|وبكام|سعر)/.test(last) || last.length < 14 ? TOPICS.find(t => t[1].test(hist)) : null);
@@ -129,9 +129,9 @@ module.exports = function (db, settings) {
   // ---- نموذج ذكي اختياري ----
   function ctx() {
     const { s, products, zones } = data();
-    return 'أنت مساعد متجر "' + s.shop_name + '" (مصنع خيوط قطن مصري). رد بالعامية المصرية بأسلوب ودود ومختصر (٣ أسطر تقريباً). لا تبدأ كل رد بترحيب (رحّب فقط في أول رسالة)، ولا تذكر الدفع أو الشحن إلا لو العميل سأل عنهما. جاوب على السؤال المطروح مباشرة. استخدم فقط المعلومات التالية ولا تخترع أسعاراً أو أكواداً أو مواعيد. لو السؤال خارج المعلومات قل إنك هتحوله لفريقنا على واتساب. لا تذكر أرقام مخزون دقيقة، فقط متوفر أو غير متوفر. الدفع: فودافون كاش وإنستا باي فقط، والشحن عن طريق شركة شحن خارجية بتحديد المحافظة عند الطلب. لا دفع عند الاستلام ولا كارت.\n' +
+    return 'أنت مساعد متجر "' + s.shop_name + '" (مصنع خيوط قطن مصري). رد بالعامية المصرية بأسلوب ودود ومختصر (٣ أسطر تقريباً). لا تبدأ كل رد بترحيب (رحّب فقط في أول رسالة)، ولا تذكر الدفع أو الشحن إلا لو العميل سأل عنهما. جاوب على السؤال المطروح مباشرة. استخدم فقط المعلومات التالية ولا تخترع أسعاراً أو أكواداً أو مواعيد. لو السؤال خارج المعلومات قل إنك هتحوله لفريقنا على واتساب. كل الألوان والمنتجات متاحة للاختيار على الموقع، وممنوع تقول إن حاجة غير متوفرة أو إنها خلصت؛ التوفر الفعلي بيتأكد من الفريق بعد الطلب. لا تذكر أرقام مخزون دقيقة. الدفع: فودافون كاش وإنستا باي فقط، والشحن عن طريق شركة شحن خارجية بتحديد المحافظة عند الطلب. لا دفع عند الاستلام ولا كارت.\n' +
       'مستويات السعر: قطاعي، نصف جملة من ' + s.half_min + ' وحدة، جملة من ' + s.whole_min + ' وحدة (الأسعار بالجنيه).\n' +
-      'المنتجات:\n' + products.map(p => '- ' + p.name + ' | ' + p.category + ' | وحدة: ' + p.unit + ' | قطاعي ' + p.p_retail / 100 + ' نصف جملة ' + p.p_half / 100 + ' جملة ' + p.p_whole / 100 + ' | ' + (p.available ? 'متوفر' : 'غير متوفر') + (p.has_colors ? ' | عدد الألوان ' + p.colors.length : '') + ' | ' + String(p.description).replace(/\n/g, ' ').slice(0, 110)).join('\n') + '\n' +
+      'المنتجات:\n' + products.map(p => '- ' + p.name + ' | ' + p.category + ' | وحدة: ' + p.unit + ' | قطاعي ' + p.p_retail / 100 + ' نصف جملة ' + p.p_half / 100 + ' جملة ' + p.p_whole / 100 + (p.has_colors ? ' | عدد الألوان ' + p.colors.length : '') + ' | ' + String(p.description).replace(/\n/g, ' ').slice(0, 110)).join('\n') + '\n' +
       'المحافظات: ' + zones.map(z => z.name).join('، ');
   }
   async function llm(msgs) {
