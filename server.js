@@ -371,11 +371,30 @@ app.put('/api/admin/zones', auth, can('settings'), wrap((req, res) => {
 app.post('/api/admin/telegram/test', auth, can('settings'), wrap(async (req, res) => (await notify('✅ اختبار إشعارات متجر برايت')) ? res.json({ ok: true }) : fail(res, 502, 'تعذر الإرسال — تحقق من التوكن ومعرّف المحادثة')));
 app.get('/api/admin/stats', auth, can(), (req, res) => {
   const one = sql => db.prepare(sql).get();
+  const NC = "status!='cancelled'", THIS_MONTH = "strftime('%Y-%m',created_at,'localtime')=strftime('%Y-%m','now','localtime')";
+  const rows = db.prepare(`SELECT date(created_at,'localtime') d, COALESCE(SUM(total_cents),0) tot, COUNT(*) n FROM orders WHERE ${NC} AND ${THIS_MONTH} GROUP BY d`).all();
+  const byDay = {}; rows.forEach(r => { byDay[r.d] = r; });
+  const today = one("SELECT date('now','localtime') d").d;
+  const dayNum = Number(today.slice(8, 10));
+  const series = [];
+  for (let i = 1; i <= dayNum; i++) {
+    const d = today.slice(0, 8) + String(i).padStart(2, '0');
+    const r = byDay[d] || { tot: 0, n: 0 };
+    series.push({ d, tot: r.tot, n: r.n });
+  }
   res.json({
-    today: one("SELECT COALESCE(SUM(total_cents),0) v FROM orders WHERE status!='cancelled' AND date(created_at,'localtime')=date('now','localtime')").v,
-    month: one("SELECT COALESCE(SUM(total_cents),0) v FROM orders WHERE status!='cancelled' AND strftime('%Y-%m',created_at,'localtime')=strftime('%Y-%m','now','localtime')").v,
+    today: one(`SELECT COALESCE(SUM(total_cents),0) v FROM orders WHERE ${NC} AND date(created_at,'localtime')=date('now','localtime')`).v,
+    month: one(`SELECT COALESCE(SUM(total_cents),0) v FROM orders WHERE ${NC} AND ${THIS_MONTH}`).v,
+    collected: one(`SELECT COALESCE(SUM(total_cents),0) v FROM orders WHERE ${NC} AND payment_status='paid' AND ${THIS_MONTH}`).v,
+    ordersMonth: one(`SELECT COUNT(*) v FROM orders WHERE ${NC} AND ${THIS_MONTH}`).v,
+    ordersToday: one(`SELECT COUNT(*) v FROM orders WHERE ${NC} AND date(created_at,'localtime')=date('now','localtime')`).v,
     newOrders: one("SELECT COUNT(*) v FROM orders WHERE status='new'").v,
     review: one("SELECT COUNT(*) v FROM orders WHERE payment_status='review' AND status!='cancelled'").v,
+    pendingPhotos: one("SELECT COUNT(*) v FROM project_photos WHERE status='pending'").v,
+    monthLabel: today.slice(0, 7),
+    series,
+    seriesTotal: series.reduce((a, p) => a + p.tot, 0),
+    seriesOrders: series.reduce((a, p) => a + p.n, 0),
     low: db.prepare('SELECT id,name,stock FROM products WHERE active=1 AND stock IS NOT NULL AND stock<=10 ORDER BY stock LIMIT 10').all() });
 });
 app.get('/api/admin/audit', auth, can('audit'), (req, res) => {

@@ -362,9 +362,47 @@
   }
   function aHome(b) {
     api('/admin/stats').then(function (s) {
-      b.innerHTML = '<div class="kpi"><div>' + ic('money') + 'مبيعات اليوم<b>' + egp(s.today) + '</b></div><div>' + ic('chart') + 'مبيعات الشهر<b>' + egp(s.month) + '</b></div><div>' + ic('bell') + 'طلبات جديدة<b>' + s.newOrders + '</b></div><div>' + ic('clock') + 'تحويلات للمراجعة<b>' + s.review + '</b></div></div>' +
-        '<div class="panel"><h3>مخزون منخفض</h3>' + (s.low.length ? s.low.map(function (p) { return '<div class="it"><span>' + ic('alert') + ' ' + esc(p.name) + '</span><b>' + p.stock + '</b></div>'; }).join('') : '<span class="mut">لا يوجد منتج منخفض المخزون.</span>') + '</div>';
-    });
+      var ser = s.series || [], peak = 0, peakDay = null;
+      ser.forEach(function (p) { if (p.tot > peak) { peak = p.tot; peakDay = p; } });
+      var top = peak || 1;
+      function cnt(n) { return Number(n || 0).toLocaleString('ar-EG'); }
+      function km(c) { var v = c / 100; if (v >= 1000) { var k = v / 1000; return (k >= 10 ? Math.round(k) : Math.round(k * 10) / 10).toLocaleString('ar-EG') + ' ألف'; } return Math.round(v).toLocaleString('ar-EG'); }
+      function dl(d) { var x = (d || '').slice(5).split('-'); return Number(x[1]) + '/' + Number(x[0]); }
+      var bars = ser.map(function (p) {
+        var h = p.tot ? Math.max(6, Math.round(p.tot / top * 100)) : 0;
+        return '<div class="bcol' + (peakDay && p.d === peakDay.d && p.tot ? ' peak' : '') + '" title="' + dl(p.d) + ' — ' + egp(p.tot) + ' (' + cnt(p.n) + ' طلب)">' +
+          (h ? '<i style="height:' + h + '%"></i>' : '<i class="z"></i>') + '</div>';
+      }).join('');
+      var every = ser.length > 20 ? 5 : (ser.length > 12 ? 2 : 1);
+      var axis = ser.map(function (p, i) { return '<span>' + ((i % every === 0 || i === ser.length - 1) ? dl(p.d) : '') + '</span>'; }).join('');
+      var mname = '';
+      try { mname = new Date((s.monthLabel || '') + '-02').toLocaleDateString('ar-EG', { month: 'long' }); } catch (e) { mname = ''; }
+      var unpaid = Math.max(0, (s.month || 0) - (s.collected || 0));
+      var todayLbl = '';
+      try { todayLbl = new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { todayLbl = ''; }
+      var low = s.low || [];
+      b.innerHTML = '<div class="dash">' +
+        '<div class="dhead"><div><span class="eyeb">لوحة برايت</span><h2>نظرة عامة</h2><p class="mut">' + esc(todayLbl) + ' — ملخص الطلبات والمبيعات</p></div>' +
+        '<span class="dhint"><i></i>الطلبات الملغاة غير محسوبة</span></div>' +
+        '<div class="dstats">' +
+          '<div class="dcard stat hero"><span class="st-ic">' + ic('money') + '</span><span class="st-l">قيمة الطلبات · الشهر</span><b class="st-v">' + egp(s.month) + '</b><span class="st-s">' + cnt(s.ordersMonth) + ' طلب هذا الشهر</span></div>' +
+          '<div class="dcard stat paid"><span class="st-ic">' + ic('check') + '</span><span class="st-l">المبالغ المحصّلة</span><b class="st-v">' + egp(s.collected) + '</b><span class="st-s">' + (unpaid ? 'لسه ما اتحصّلش ' + egp(unpaid) : 'كل طلبات الشهر اتحصّلت') + '</span></div>' +
+          '<div class="dcard stat"><span class="st-ic">' + ic('bell') + '</span><span class="st-l">طلبات جديدة</span><b class="st-v">' + cnt(s.newOrders) + '</b><span class="st-s">محتاجة تأكيد</span></div>' +
+          '<div class="dcard stat"><span class="st-ic">' + ic('clock') + '</span><span class="st-l">تحويلات للمراجعة</span><b class="st-v">' + cnt(s.review) + '</b><span class="st-s">بانتظار مراجعة الدفع</span></div>' +
+        '</div>' +
+        '<div class="drow">' +
+          '<section class="dcard chart"><div class="ch-h"><div><b>حركة المبيعات</b><span class="mut">' + esc(mname) + ' — من أول الشهر</span></div><span class="chip">' + egp(s.seriesTotal) + '</span></div>' +
+          '<div class="ch-bars" dir="ltr" style="--n:' + ser.length + '">' + bars + '</div><div class="ch-axis" dir="ltr" style="--n:' + ser.length + '">' + axis + '</div>' +
+          '<div class="ch-f"><span>' + (peakDay ? 'أعلى يوم ' + dl(peakDay.d) + ' — ' + egp(peakDay.tot) : 'لا مبيعات هذا الشهر') + '</span><span>' + cnt(s.seriesOrders) + ' طلب</span></div></section>' +
+          '<div class="dside">' +
+            '<div class="dcard"><div class="ch-h"><div><b>مخزون منخفض</b></div><span class="chip">' + cnt(low.length) + '</span></div>' +
+              (low.length ? low.slice(0, 5).map(function (p) { return '<div class="lrow"><span>' + esc(p.name) + '</span><b>' + cnt(p.stock) + '</b></div>'; }).join('') : '<p class="mut" style="margin:0">لا يوجد منتج منخفض المخزون.</p>') + '</div>' +
+            '<div class="dcard"><div class="ch-h"><div><b>صور العملاء</b><span class="mut">بانتظار المراجعة</span></div><span class="chip">' + cnt(s.pendingPhotos) + '</span></div>' +
+              '<p class="mut" style="margin:0 0 10px">' + (s.pendingPhotos ? 'فيه صور مستنية موافقتك قبل ما تظهر في المتجر.' : 'مفيش صور جديدة بانتظار المراجعة.') + '</p>' +
+              (can('products') ? '<button type="button" class="g sm" data-act="tab" data-v="projects">راجع الصور</button>' : '') + '</div>' +
+          '</div>' +
+        '</div></div>';
+    }).catch(function (x) { b.innerHTML = '<div class="panel err">' + esc(x.message) + '</div>'; });
   }
   function f(n, l, t, v, x) { return '<div><label>' + l + '</label><input name="' + n + '" type="' + (t || 'text') + '" ' + (x || '') + ' value="' + esc(v == null ? '' : v) + '"></div>'; }
   function renderPC() {
@@ -477,7 +515,7 @@
   var SCR = {};
   function route() {
     var r = location.hash.replace('#/', '').split('?')[0], pdeep = /^p\/(\d+)$/.exec(r);
-    $('#modal').hidden = true; document.documentElement.classList.remove('lock'); closing = 0; app.className = r === 'admin' ? 'wide' : '';
+    $('#modal').hidden = true; document.documentElement.classList.remove('lock'); closing = 0; app.className = r === 'admin' ? 'wide' : ''; document.documentElement.classList.toggle('adm-on', r === 'admin');
     ({ '': shop, cart: cart, login: function () { login(false); }, register: function () { login(true); }, orders: orders, admin: adminView }[r] || shop)();
     if (pdeep) openProduct(Number(pdeep[1]));
     window.scrollTo(0, SCR[r] || 0); cartbar();
