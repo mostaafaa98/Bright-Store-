@@ -335,7 +335,10 @@ app.get('/api/admin/backup', auth, can('settings'), wrap(async (req, res) => {
 
 // ---------- Orders ----------
 const LOW_COLOR = 5; // تنبيه تيليجرام عندما يصل رصيد اللون إلى هذا الحد أو أقل
-const withItems = o => { const { token, ...r } = o; return { ...r, items: db.prepare('SELECT name,color,qty,price_cents FROM order_items WHERE order_id=?').all(o.id) }; };
+const itemsOf = id => db.prepare('SELECT name,color,qty,price_cents FROM order_items WHERE order_id=?').all(id);
+const withItems = o => { const { token, ...r } = o; return { ...r, items: itemsOf(o.id) }; };
+// نسخة مختصرة لتتبّع الطلب برقمه وهاتفه: بدون اسم/عنوان/ملاحظات/مرجع دفع/معرّف حساب
+const trackOrder = o => ({ id: o.id, created_at: o.created_at, status: o.status, total_cents: o.total_cents, shipping_cents: o.shipping_cents, payment_method: o.payment_method, payment_status: o.payment_status, governorate: o.governorate, items: itemsOf(o.id) });
 const createOrder = db.transaction((uid, lines, info, method) => {
   const s = settings(), groups = new Map(), lows = [];
   for (const l of lines) {
@@ -406,13 +409,22 @@ app.post('/api/orders', orderLimiter, optAuth, wrap((req, res) => {
 app.get('/api/orders', auth, (req, res) =>
   res.json(db.prepare('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 100').all(req.user.id).map(withItems)));
 const tokEq = (a, b) => typeof a === 'string' && a.length === b.length && b.length > 0 && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-app.post('/api/orders/lookup', authLimiter, wrap((req, res) => {
+const lookupLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: true, legacyHeaders: false });
+const lkFails = new Map(); // رقم الطلب → محاولات فاشلة
+const lkTooMany = id => { const e = lkFails.get(id); return !!e && Date.now() - e.t <= 15 * 60 * 1000 && e.n >= 6; };
+const lkFail = id => { const e = lkFails.get(id) || { n: 0, t: Date.now() }; if (Date.now() - e.t > 15 * 60 * 1000) { e.n = 0; e.t = Date.now(); } e.n++; lkFails.set(id, e); };
+app.post('/api/orders/lookup', lookupLimiter, wrap((req, res) => {
   const out = [];
   for (const x of (Array.isArray(req.body.orders) ? req.body.orders.slice(0, 20) : [])) {
     const o = db.prepare('SELECT * FROM orders WHERE id=?').get(parseInt(x.id, 10)); if (o && tokEq(x.token, o.token)) out.push(withItems(o));
   }
   const id = parseInt(req.body.id, 10), phone = phoneOf(req.body.phone);
-  if (id && phone) { const o = db.prepare('SELECT * FROM orders WHERE id=?').get(id); if (o && o.phone === phone && !out.some(z => z.id === o.id)) out.push(withItems(o)); }
+  if (id && phone) {
+    if (lkTooMany(id)) return fail(res, 429, 'محاولات كثيرة على الطلب ده، جرّب تاني بعد شوية');
+    const o = db.prepare('SELECT * FROM orders WHERE id=?').get(id);
+    if (o && o.phone === phone) { lkFails.delete(id); if (!out.some(z => z.id === o.id)) out.push(trackOrder(o)); }
+    else lkFail(id);
+  }
   res.json(out);
 }));
 app.post('/api/orders/:id/proof', authLimiter, optAuth, wrap((req, res) => {

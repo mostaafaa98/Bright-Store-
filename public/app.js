@@ -294,7 +294,7 @@
       var seen = {}, list = r[0].concat(r[1], S.found || []).filter(function (o) { return seen[o.id] ? false : (seen[o.id] = 1); }).sort(function (a, b) { return b.id - a.id; });
       var tok = {}; S.my.forEach(function (m) { tok[m.id] = m.token; });
       var pc = { paid: 'p-ok', review: 'p-gold', pending: 'p-new' };
-      app.innerHTML = '<h2>طلباتي</h2><form class="panel" id="lk" style="margin-top:0"><b>تتبّع طلب برقمه</b><div class="row"><input name="id" type="number" placeholder="رقم الطلب" required aria-label="رقم الطلب"><input name="phone" placeholder="رقم الموبايل المسجل في الطلب" required aria-label="رقم الموبايل"><button>بحث</button></div><p id="m" class="err"></p></form>' +
+      app.innerHTML = '<h2>طلباتي</h2><form class="panel" id="lk" style="margin-top:0"><b>تتبّع طلب برقمه</b><div class="row"><input name="oid" type="number" placeholder="رقم الطلب" required aria-label="رقم الطلب"><input name="phone" placeholder="رقم الموبايل المسجل في الطلب" required aria-label="رقم الموبايل"><button>بحث</button></div><p id="m" class="err"></p></form>' +
         (list.length ? list.map(function (o) {
           return '<div class="panel"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>طلب #' + o.id + '</b><span><span class="pill ' + pc[o.payment_status] + '">' + PS[o.payment_status] + '</span> <span class="mut">' + PM[o.payment_method] + '</span></span></div><div class="mut">' + esc(o.created_at) + ' — ' + esc(o.governorate) + '</div>' + track(o) +
             o.items.map(function (i) { return '<div class="it"><span>' + esc(i.name) + (i.color ? ' — ' + esc(i.color) : '') + '</span><span>' + i.qty + ' × ' + egp(i.price_cents) + '</span></div>'; }).join('') +
@@ -569,7 +569,7 @@
     else if (fm.id === 'co') api('/orders', { method: 'POST', body: Object.assign({}, d, { items: Object.keys(S.cart).map(function (k) { var a = k.split(':'); return { id: Number(a[0]), color: Number(a[1]), qty: S.cart[k] }; }) }) }).then(function (r) {
       try { localStorage.setItem('cust', JSON.stringify({ name: d.name, phone: d.phone, governorate: d.governorate, area: d.area, address: d.address })); } catch (e) { } S.my.unshift({ id: r.orderId, token: r.token }); S.my = S.my.slice(0, 20); localStorage.setItem('myorders', JSON.stringify(S.my));
       S.cart = {}; saveCart(); done(r, d); window.scrollTo(0, 0); }).catch(bad);
-    else if (fm.id === 'lk') api('/orders/lookup', { method: 'POST', body: { id: d.id, phone: d.phone } }).then(function (r) {
+    else if (fm.id === 'lk') api('/orders/lookup', { method: 'POST', body: { id: d.oid, phone: d.phone } }).then(function (r) {
       if (!r.length) { msg('لا يوجد طلب بهذه البيانات'); again(); return; }
       S.found = r; orders(); }).catch(bad);
     else if (fm.dataset.proof) api('/orders/' + fm.dataset.proof + '/proof', { method: 'POST', body: { ref: d.ref, token: fm.dataset.token } }).then(function () { S.refs = S.refs || {}; S.refs[fm.dataset.proof] = d.ref; toast('تم إرسال بيانات التحويل ✓'); route(); }).catch(function (x) { var m = $('#m' + fm.dataset.proof); if (m) { m.className = 'err'; m.textContent = x.message; } again(); });
