@@ -360,3 +360,7 @@ html.aiopen .wa{display:none!important}
 html.adm-on .top{background:var(--paper)}
 html.adm-on .top::before{background:var(--paper);backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 .bcol.peak i{background:linear-gradient(180deg,#A78F5E,#6B5A3A)}
+/* admin dashboard: dark theme */
+:root[data-theme=dark] .stat.hero{background:linear-gradient(150deg,#2E2519 0%,#1F1912 100%);border-color:#3A2F20}
+:root[data-theme=dark] .stat.paid .st-ic{background:#16301F;color:#8FD6A8}
+:root[data-theme=dark] .chip{background:#1E1812;border-color:#34291D}
