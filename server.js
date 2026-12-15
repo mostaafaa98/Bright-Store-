@@ -179,6 +179,60 @@ app.patch('/api/admin/colors/:id/stock', auth, can('colors'), wrap((req, res) =>
   audit(req.user.name, 'stock', { id: 0, name: 'لون ' + c.code }, `${c.stock == null ? '∞' : c.stock} → ${n == null ? '∞' : n} (رصيد لون)`);
   sweepAlerts().catch(() => {}); res.json({ ok: true });
 }));
+// ---------- صور شغل العملاء (تظهر بعد موافقة العميل ومراجعة الفريق) ----------
+const projLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false });
+const PROJ_MAX = 500 * 1024;
+const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'عميل';
+const projPub = r => ({ id: r.id, product_id: r.product_id, color_id: r.color_id, name: firstName(r.name), caption: r.caption, created_at: r.created_at });
+app.get('/api/projects', (req, res) => {
+  const pid = Number(req.query.product) || 0;
+  const rows = pid
+    ? db.prepare("SELECT id,product_id,color_id,name,caption,created_at FROM project_photos WHERE status='approved' AND product_id=? ORDER BY id DESC LIMIT 12").all(pid)
+    : db.prepare("SELECT id,product_id,color_id,name,caption,created_at FROM project_photos WHERE status='approved' ORDER BY id DESC LIMIT 12").all();
+  res.json(rows.map(projPub));
+});
+app.get('/api/project-img/:id', (req, res) => {
+  const p = db.prepare("SELECT mime,data FROM project_photos WHERE id=? AND status='approved'").get(Number(req.params.id));
+  if (!p) return res.sendStatus(404);
+  res.set({ 'Content-Type': p.mime, 'Cache-Control': 'public, max-age=604800' }).send(p.data);
+});
+app.post('/api/projects', projLimiter, wrap((req, res) => {
+  const b = req.body || {}, name = str(b.name, 60), phone = phoneOf(b.phone), caption = str(b.caption, 200);
+  if (name.length < 2) return fail(res, 400, 'اكتب اسمك');
+  if (!/^\+?\d{10,15}$/.test(phone)) return fail(res, 400, 'رقم الموبايل غير صحيح');
+  if (b.consent !== true) return fail(res, 400, 'لازم توافق على نشر الصورة');
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data || ''));
+  if (!m) return fail(res, 400, 'ارفع صورة JPG أو PNG');
+  const buf = Buffer.from(m[2], 'base64');
+  if (!buf.length || buf.length > PROJ_MAX) return fail(res, 413, 'الصورة كبيرة، اختار صورة أصغر');
+  const pid = Number(b.product) || null, cid = Number(b.color) || null;
+  const id = Number(db.prepare("INSERT INTO project_photos(product_id,color_id,name,phone,caption,mime,data,consent,status) VALUES(?,?,?,?,?,?,?,1,'pending')").run(pid, cid, name, phone, caption, m[1], buf).lastInsertRowid);
+  notify('🖼 صورة شغل جديدة بانتظار المراجعة\nالاسم: ' + name + '\nالهاتف: ' + phone + (caption ? '\nالتعليق: ' + caption : '') + '\nراجعها من لوحة التحكم').catch(() => {});
+  res.json({ ok: true, id });
+}));
+app.get('/api/admin/projects', auth, can('products'), (req, res) => {
+  const st = ['pending', 'approved', 'rejected'].indexOf(req.query.status) > -1 ? req.query.status : 'pending';
+  res.json(db.prepare('SELECT id,product_id,color_id,name,phone,caption,status,created_at,reviewed_by,reviewed_at FROM project_photos WHERE status=? ORDER BY id DESC LIMIT 100').all(st));
+});
+app.get('/api/admin/project-img/:id', auth, can('products'), (req, res) => {
+  const p = db.prepare('SELECT mime,data FROM project_photos WHERE id=?').get(Number(req.params.id));
+  if (!p) return res.sendStatus(404);
+  res.set({ 'Content-Type': p.mime, 'Cache-Control': 'private, max-age=60' }).send(p.data);
+});
+app.patch('/api/admin/projects/:id', auth, can('products'), wrap((req, res) => {
+  const id = Number(req.params.id), st = req.body.status;
+  if (['pending', 'approved', 'rejected'].indexOf(st) < 0) return fail(res, 400, 'حالة غير صحيحة');
+  if (!db.prepare('SELECT id FROM project_photos WHERE id=?').get(id)) return fail(res, 404, 'غير موجود');
+  db.prepare("UPDATE project_photos SET status=?, reviewed_by=?, reviewed_at=datetime('now') WHERE id=?").run(st, req.user.name, id);
+  audit(req.user.name, 'project', { id, name: 'صورة #' + id }, st === 'approved' ? 'الموافقة على نشر صورة عميل' : st === 'rejected' ? 'رفض صورة عميل' : 'إرجاع صورة للمراجعة');
+  res.json({ ok: true });
+}));
+app.delete('/api/admin/projects/:id', auth, can('products'), wrap((req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM project_photos WHERE id=?').run(id);
+  audit(req.user.name, 'project', { id, name: 'صورة #' + id }, 'حذف صورة عميل');
+  res.json({ ok: true });
+}));
 // كل المنتجات والألوان معروضة كمتاحة للاختيار؛ التوفر الفعلي يتأكد من الفريق بعد الطلب
 app.get('/api/products', (req, res) => res.json(catalog('active=1 AND hidden=0').map(({ stock, ...p }) => ({ ...p, oos: false }))));
 app.get('/api/colors', (req, res) => {

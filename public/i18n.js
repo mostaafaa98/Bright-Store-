@@ -2,6 +2,13 @@
 (function () {
   if (document.documentElement.lang !== 'en') return;
   var D = {
+    'شارك المنتج': 'Share this product', 'نسخ اللينك': 'Copy link', 'يكمل معاه': 'Goes well with', 'شغل عملاءنا': "Customers' work",
+    'شارك صورة شغلك': 'Share a photo of your work', 'لسه مفيش صور منشورة للمنتج ده.': 'No published photos for this product yet.',
+    'تم نسخ لينك المنتج': 'Product link copied', 'اختار اللون الأول': 'Pick the color first', 'تمت الإضافة للسلة': 'Added to cart',
+    'اكتب عدد الأمتار الأول': 'Enter the meters first', 'احسب': 'Calculate', 'عدد الأمتار': 'Meters', 'تعليق قصير (اختياري)': 'Short caption (optional)', 'الصورة': 'Photo',
+    'أوافق إن برايت تنشر الصورة على الموقع ومعاها اسمي الأول، والفريق بيراجع الصورة قبل النشر.': 'I agree that Bright may publish this photo on the site with my first name; the team reviews it before publishing.',
+    'إرسال للمراجعة': 'Send for review', 'وصلتنا صورتك ✓': 'We received your photo', 'هنراجعها وننشرها بعد الموافقة، وهنكلمك لو محتاجين حاجة.': 'We will review it and publish it after approval, and contact you if we need anything.',
+    'بنرفع الصورة…': 'Uploading the photo…', 'نوع الخيط واسم الشغل': 'Yarn type and project name', 'اكتب اسمك': 'Enter your name',
     'كل الألوان متاحة للاختيار، والتوفر بيتأكد من فريقنا بعد الطلب.': 'Every color can be selected; our team confirms availability after you order.',
     'التوفر بيتأكد من فريقنا بعد الطلب قبل الشحن.': 'Our team confirms availability after you order, before shipping.',
     'تخطَّ إلى المحتوى': 'Skip to content', 'برايت للخيوط': 'Bright Threads', 'بحث': 'Search',
@@ -67,7 +74,10 @@
     [/^الكمية \((.+)\)$/, 'Quantity ($1)'],
     [/^(\d+) ([^\s×]+) × (.+)$/, function (m, n, u, p) { return n + ' ' + tr(u) + ' × ' + p; }],
     [/^أضف (\d+) (.*) لتحصل على سعر (نصف الجملة|الجملة)\s*(.*)$/, function (m, n, u, k, r) { return 'Add ' + n + ' ' + tr(u) + ' to get the ' + (k === 'الجملة' ? 'wholesale' : 'half-wholesale') + ' price ' + r; }],
-    [/^ (.+) ?لتحصل على شحن مجاني$/, 'for free shipping']
+    [/^ (.+) ?لتحصل على شحن مجاني$/, 'for free shipping'],
+    [/^أحتاج كام (.+)\؟$/, function (m, u) { return 'How many ' + tr(u) + ' do I need?'; }],
+    [/^اكتب عدد الأمتار اللي الباترون طالبها، و(.+) فيها ([\d.]+) متر\.$/, function (m, u, n) { return 'Enter the meters your pattern needs; one ' + tr(u) + ' has ' + n + ' m.'; }],
+    [/^محتاج حوالي (\d+) (.+)$/, function (m, n, u) { return 'You need about ' + n + ' ' + tr(u); }]
   ];
   var SUF = [['لون واحد', 'single color'], ['متعدد الدرجات', 'multi-shade'], ['جنجاه', 'ginga (variegated)'], ['بالكيلو', 'per kg'], ['ألوان', 'colors'], ['أبيض', 'white'], ['خام مبروم', 'raw, twisted'], ['خام محلول', 'raw, untwisted'], ['ألوان مبروم', 'colors, twisted'], ['ألوان محلول', 'colors, untwisted'], ['خام', 'raw']];
   var TOK = [['قطن مصري طويل التيلة 100%', '100% long-staple Egyptian cotton'], ['قطن مصري 100%', '100% Egyptian cotton'], ['كتان مصري 100%', '100% Egyptian linen'], ['أكريليك 100%', '100% acrylic'], ['بوليستر مغزول 100%', '100% spun polyester'], ['بوليستر 100%', '100% polyester'],

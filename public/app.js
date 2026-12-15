@@ -117,7 +117,9 @@
   function tiersTable(p, q) {
     if (same(p)) return '<div class="pr"><b>' + egp(p.p_retail) + '</b><span>/ ' + esc(p.unit) + ' — سعر موحد</span></div>';
     var c = S.cfg, rows = [['قطاعي', 'أقل من ' + c.halfMin, p.p_retail, q < c.halfMin], ['نصف جملة', 'من ' + c.halfMin + ' إلى ' + (c.wholeMin - 1), p.p_half, q >= c.halfMin && q < c.wholeMin], ['جملة', 'من ' + c.wholeMin + ' فأكثر', p.p_whole, q >= c.wholeMin]];
-    return '<table class="tiers">' + rows.map(function (r) { return '<tr class="' + (q && r[3] ? 'on' : '') + '"><td>' + r[0] + '</td><td>' + r[1] + ' ' + esc(p.unit) + '</td><td>' + egp(r[2]) + '</td></tr>'; }).join('') + '</table>';
+    return '<div class="tcards">' + rows.map(function (r) {
+      return '<div class="tcard' + (q && r[3] ? ' on' : '') + '"><small>' + r[0] + '</small><b>' + egp(r[2]) + '</b><span class="q">' + r[1] + ' ' + esc(p.unit) + '</span></div>';
+    }).join('') + '</div>';
   }
 
   // ---------- المتجر ----------
@@ -195,8 +197,49 @@
     el.innerHTML = '<div class="sheet"><div class="sh-head"><div><div class="mut">' + esc(p.category) + '</div><h2 style="margin:0">' + esc(p.name) + '</h2><div class="mut" dir="ltr" style="text-align:right">' + esc(p.name_en) + '</div></div><button class="g sm" data-act="close" aria-label="إغلاق">✕</button></div>' +
       '<div class="sh-body"><div><div class="img zoomable" id="gm" data-act="zoomimg" title="تكبير" style="' + bg(heroImg(p)) + ';border:1px solid var(--line);border-radius:12px"></div>' + (!p.has_colors && p.images.length > 1 ? '<div class="gal">' + p.images.map(function (u, i) { return '<div class="th' + (i ? '' : ' on') + '" data-act="gal" data-i="' + i + '" style="' + bg(u) + '"></div>'; }).join('') + '</div>' : '') + '</div>' +
       '<div><ul class="dl">' + String(p.description || '').split(/\n/).map(function (l) { return l.replace(/^\s*•\s*/, '').trim(); }).filter(Boolean).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul><div id="tt"></div>' + (specs ? '<table class="spec">' + specs + '</table>' : '') +
-      (p.has_colors ? (p.color_ids.length ? '<label for="cq">اختر الألوان (اضغط على اللون لتكبير الصورة وإضافته)</label><input id="cq" placeholder="ابحث باسم اللون أو رقمه…"><div class="sw" id="sw" style="margin-top:8px"></div>' : '<p class="err">لا توجد ألوان متاحة لهذا المنتج حالياً.</p>') : '') + '</div></div><div id="ms"></div></div>';
-    mColors(); mSel();
+      (p.has_colors ? (p.color_ids.length ? '<label for="cq">اختر الألوان (اضغط على اللون لتكبير الصورة وإضافته)</label><input id="cq" placeholder="ابحث باسم اللون أو رقمه…"><div class="sw" id="sw" style="margin-top:8px"></div>' : '<p class="err">لا توجد ألوان متاحة لهذا المنتج حالياً.</p>') : '') + '</div></div><div id="px"></div><div id="ms"></div></div>';
+    mColors(); mSel(); sheetExtras(p);
+  }
+  function shareUrl(p) { return location.origin + '/#/p/' + p.id; }
+  function lenOf(p) { var m = /(\d+(?:\.\d+)?)\s*(?:متر|م|m)/.exec(String(p.spec_length || '')); return m ? Number(m[1]) : 0; }
+  function pxRel(p) {
+    var rel = S.products.filter(function (x) { return x.id !== p.id && x.category === p.category; });
+    if (rel.length < 3) S.products.forEach(function (x) { if (rel.length >= 3 || x.id === p.id || rel.indexOf(x) > -1) return; if ((x.color_ids || []).some(function (c) { return (p.color_ids || []).indexOf(c) > -1; })) rel.push(x); });
+    if (rel.length < 3) S.products.forEach(function (x) { if (rel.length >= 3 || x.id === p.id || rel.indexOf(x) > -1) return; rel.push(x); });
+    return rel.slice(0, 3);
+  }
+  function projForm() {
+    return '<div class="panel" style="margin:10px 0 0"><b>شارك صورة شغلك</b>' +
+      '<label for="pjn">الاسم</label><input id="pjn" maxlength="60" autocomplete="name">' +
+      '<label for="pjp">رقم الموبايل</label><input id="pjp" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">' +
+      '<label for="pjc">تعليق قصير (اختياري)</label><input id="pjc" maxlength="200" placeholder="نوع الخيط واسم الشغل">' +
+      '<label for="pji">الصورة</label><input id="pji" type="file" accept="image/*">' +
+      '<label class="o" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input id="pjok" type="checkbox" style="width:auto;margin-top:4px"><span>أوافق إن برايت تنشر الصورة على الموقع ومعاها اسمي الأول، والفريق بيراجع الصورة قبل النشر.</span></label>' +
+      '<button type="button" class="btn" style="margin-top:10px" data-act="projsub">إرسال للمراجعة</button><p id="pjm" class="mut"></p></div>';
+  }
+  function sheetExtras(p) {
+    var box = $('#px'); if (!box) return;
+    var u = shareUrl(p), msg = p.name + ' — برايت للخيوط\n' + u, len = lenOf(p), h = '';
+    h += '<div class="px-row"><b>شارك المنتج</b><div class="px-btns">' +
+      '<a class="btn g sm" href="https://wa.me/?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener">واتساب</a>' +
+      '<button type="button" class="btn g sm" data-act="sharecopy">نسخ اللينك</button></div></div>';
+    if (len && p.unit !== 'كيلو') {
+      h += '<div class="px-row"><b>أحتاج كام ' + esc(p.unit) + '؟</b><div class="mut" style="margin:4px 0 8px">اكتب عدد الأمتار اللي الباترون طالبها، و' + esc(p.unit) + ' فيها ' + len + ' متر.</div>' +
+        '<div class="row"><input id="calm" type="number" min="1" inputmode="numeric" placeholder="عدد الأمتار"><button type="button" class="btn g" data-act="calcgo">احسب</button></div><div id="calr" class="mut" style="margin-top:6px"></div></div>';
+    }
+    var rel = pxRel(p);
+    if (rel.length) h += '<div class="px-row"><b>يكمل معاه</b><div class="px-rel">' + rel.map(function (x) {
+      return '<button type="button" class="px-rel-c" data-act="open" data-id="' + x.id + '"><span class="th2" style="' + bg(x.images[0]) + '"></span><span class="px-rel-n">' + esc(x.name) + '</span><b>' + egp(x.p_retail) + '</b></button>';
+    }).join('') + '</div></div>';
+    h += '<div class="px-row"><b>شغل عملاءنا</b><div id="pg" class="px-gal"><span class="mut">…</span></div><button type="button" class="btn g sm" style="margin-top:8px" data-act="projopen">شارك صورة شغلك</button><div id="pj" hidden></div></div>';
+    box.innerHTML = h;
+    api('/projects?product=' + p.id).then(function (rows) {
+      var g = $('#pg'); if (!g) return;
+      if (!rows || !rows.length) { g.innerHTML = '<span class="mut">لسه مفيش صور منشورة للمنتج ده.</span>'; return; }
+      g.innerHTML = rows.map(function (r) {
+        return '<figure><img src="/api/project-img/' + r.id + '" alt="' + esc(r.caption || 'صورة عميل') + '" loading="lazy"><figcaption>' + esc(r.name) + (r.caption ? ' — ' + esc(r.caption) : '') + '</figcaption></figure>';
+      }).join('');
+    }).catch(function () { var g = $('#pg'); if (g) g.innerHTML = ''; });
   }
   function mColors() {
     var sw = $('#sw'); if (!sw) return; var q = M.q.toLowerCase();
@@ -304,18 +347,18 @@
   }
 
   // ---------- Admin ----------
-  var TABS = { home: 'نظرة عامة', products: 'المنتجات', colors: 'الألوان', orders: 'الطلبات', reports: 'التقارير', audit: 'سجل التعديلات', settings: 'الإعدادات', users: 'الحسابات' };
+  var TABS = { home: 'نظرة عامة', products: 'المنتجات', colors: 'الألوان', orders: 'الطلبات', projects: 'صور العملاء', reports: 'التقارير', audit: 'سجل التعديلات', settings: 'الإعدادات', users: 'الحسابات' };
   var PERM_L = { orders: 'الطلبات (عرض وتغيير الحالة والدفع)', orders_delete: 'حذف الطلبات الملغاة', products: 'المنتجات والأسعار', colors: 'الألوان', reports: 'التقارير', audit: 'سجل التعديلات', settings: 'الإعدادات والنسخ الاحتياطي' };
   function can(p) { return !!S.user && (S.user.role === 'admin' || (S.user.perms || []).indexOf(p) > -1); }
   function tabOk(k) { return k === 'home' || (k === 'users' ? S.user && S.user.role === 'admin' : can(k)); }
-  var TAB_IC = { users: 'user', home: 'grid', products: 'box', colors: 'palette', orders: 'list', reports: 'chart', audit: 'clock', settings: 'gear' };
+  var TAB_IC = { users: 'user', home: 'grid', products: 'box', colors: 'palette', orders: 'list', projects: 'palette', reports: 'chart', audit: 'clock', settings: 'gear' };
   function side() { return Object.keys(TABS).filter(tabOk).map(function (k) { return '<button class="sl' + (S.A.tab === k ? ' on' : '') + '" data-act="tab" data-v="' + k + '">' + ic(TAB_IC[k]) + '<span>' + TABS[k] + '</span></button>'; }).join(''); }
   function adminView() {
     if (!S.user || (S.user.role !== 'admin' && S.user.role !== 'staff')) { location.hash = '#/'; return; }
     if (!tabOk(S.A.tab)) S.A.tab = 'home';
     var body = $('#abody');
     if (!body) { app.innerHTML = '<div class="adm"><aside class="side" id="side">' + side() + '</aside><section id="abody"></section></div>'; body = $('#abody'); } else $('#side').innerHTML = side();
-    ({ home: aHome, products: aProducts, colors: aColors, orders: aOrders, reports: aReports, audit: aAudit, settings: aSettings, users: aUsers }[S.A.tab])(body);
+    ({ home: aHome, products: aProducts, colors: aColors, orders: aOrders, projects: aProjects, reports: aReports, audit: aAudit, settings: aSettings, users: aUsers }[S.A.tab])(body);
   }
   function aHome(b) {
     api('/admin/stats').then(function (s) {
@@ -371,6 +414,21 @@
         }).join('') + '</table></div>';
     });
   }
+  function aProjects(b) {
+    var st = S.A.pst || 'pending';
+    api('/admin/projects?status=' + st).then(function (rows) {
+      var tabs = { pending: 'بانتظار المراجعة', approved: 'منشورة', rejected: 'مرفوضة' };
+      b.innerHTML = '<div class="panel"><h3>صور العملاء</h3><div class="row">' + Object.keys(tabs).map(function (k) {
+        return '<button type="button" class="g sm" data-act="pst" data-v="' + k + '"' + (k === st ? ' style="background:var(--brand);color:#fff"' : '') + '>' + tabs[k] + '</button>';
+      }).join('') + '</div><p class="mut">الصور بتظهر للعملاء بعد الموافقة بس، وبتظهر باسم العميل الأول.</p></div>' +
+        (rows.length ? rows.map(function (r) {
+          return '<div class="panel"><div class="row" style="align-items:flex-start;gap:12px"><img src="/api/admin/project-img/' + r.id + '" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:10px;border:1px solid var(--line)"><div style="flex:1;min-width:0"><b>#' + r.id + '</b> — ' + esc(r.name) + '<br><span class="mut" dir="ltr">' + esc(r.phone) + '</span><br><span class="mut">' + esc(r.created_at) + '</span>' + (r.caption ? '<br>' + esc(r.caption) : '') + '<div style="margin-top:8px">' +
+            '<button type="button" class="g sm" data-act="papprove" data-id="' + r.id + '">✅ نشر</button> ' +
+            '<button type="button" class="g sm" data-act="preject" data-id="' + r.id + '">✕ رفض</button> ' +
+            '<button type="button" class="g sm" data-act="pdel" data-id="' + r.id + '">🗑 حذف</button></div></div></div></div>';
+        }).join('') : '<div class="panel"><span class="mut">مفيش صور في القسم ده.</span></div>');
+    });
+  }
   function aUsers(b) {
     api('/admin/users').then(function (us) {
       var pk = Object.keys(PERM_L);
@@ -418,9 +476,10 @@
   window.addEventListener('popstate', function () { if (!(history.state && history.state.sheet)) closeModal(true); });
   var SCR = {};
   function route() {
-    var r = location.hash.replace('#/', '').split('?')[0];
+    var r = location.hash.replace('#/', '').split('?')[0], pdeep = /^p\/(\d+)$/.exec(r);
     $('#modal').hidden = true; document.documentElement.classList.remove('lock'); closing = 0; app.className = r === 'admin' ? 'wide' : '';
     ({ '': shop, cart: cart, login: function () { login(false); }, register: function () { login(true); }, orders: orders, admin: adminView }[r] || shop)();
+    if (pdeep) openProduct(Number(pdeep[1]));
     window.scrollTo(0, SCR[r] || 0); cartbar();
   }
   function img(file, max, cb) {
@@ -486,11 +545,41 @@
     var t = e.target.closest('[data-act]'); if (!t || t.tagName === 'INPUT') return;
     var a = t.dataset.act, id = t.dataset.id, k = t.dataset.k;
     if (a === 'logout') logout();
+    else if (a === 'sharecopy') { var su = shareUrl(M.p); (navigator.clipboard ? navigator.clipboard.writeText(su) : Promise.reject()).then(function () { toast('تم نسخ لينك المنتج'); }, function () { toast(su); }); }
+    else if (a === 'calcgo') {
+      var lp = lenOf(M.p), mv = Number(($('#calm') || {}).value), need = mv > 0 && lp ? Math.max(1, Math.ceil(mv / lp)) : 0;
+      var cr = $('#calr'); if (cr) cr.innerHTML = need ? 'محتاج حوالي <b>' + need + ' ' + esc(M.p.unit) + '</b> <button type="button" class="btn sm" data-act="calcadd" data-n="' + need + '">أضف للسلة</button>' : 'اكتب عدد الأمتار الأول';
+    }
+    else if (a === 'calcadd') {
+      var cn = Number(t.dataset.n) || 0, ck = Object.keys(M.sel)[0];
+      if (!cn) return;
+      if (M.p.has_colors && !ck) { toast('اختار اللون الأول'); return; }
+      window.BRadd(M.p.id, ck ? Number(ck) : 0, cn); mSel(); toast('تمت الإضافة للسلة');
+    }
+    else if (a === 'projopen') { var pj = $('#pj'); if (pj) { pj.hidden = false; pj.innerHTML = projForm(); var pn = $('#pjn'); if (pn && S.user) pn.value = S.user.name || ''; } }
+    else if (a === 'projsub') {
+      var nm = ($('#pjn') || {}).value || '', ph = ($('#pjp') || {}).value || '', cp = ($('#pjc') || {}).value || '';
+      var ok = $('#pjok') && $('#pjok').checked, fl = ($('#pji') || {}).files, pm = $('#pjm');
+      if (nm.trim().length < 2) { if (pm) { pm.className = 'err'; pm.textContent = 'اكتب اسمك'; } return; }
+      if (!/^01\d{9}$|^\+?\d{10,15}$/.test(ph.replace(/[\s\-()]/g, ''))) { if (pm) { pm.className = 'err'; pm.textContent = 'رقم الموبايل غير صحيح'; } return; }
+      if (!ok) { if (pm) { pm.className = 'err'; pm.textContent = 'لازم توافق على نشر الصورة'; } return; }
+      if (!fl || !fl[0]) { if (pm) { pm.className = 'err'; pm.textContent = 'اختار صورة'; } return; }
+      if (pm) { pm.className = 'mut'; pm.textContent = 'بنرفع الصورة…'; }
+      img(fl[0], 1200, function (d) {
+        var cid = Object.keys(M.sel)[0];
+        api('/projects', { method: 'POST', body: { name: nm, phone: ph, caption: cp, consent: true, data: d, product: M.p.id, color: cid ? Number(cid) : null } })
+          .then(function () { var pj2 = $('#pj'); if (pj2) pj2.innerHTML = '<div class="panel" style="margin:10px 0 0"><b>وصلتنا صورتك ✓</b><p class="mut" style="margin:6px 0 0">هنراجعها وننشرها بعد الموافقة، وهنكلمك لو محتاجين حاجة.</p></div>'; })
+          .catch(function (x) { if (pm) { pm.className = 'err'; pm.textContent = x.message || 'حصل خطأ'; } });
+      });
+    }
     else if (a === 'tile') { S.cat = t.dataset.v; shop(); var pe = document.getElementById('products'); if (pe) pe.scrollIntoView(); }
     else if (a === 'cfilter') { S.colorF = S.colorF === Number(id) ? null : Number(id); shop(); var pe2 = document.getElementById('products'); if (pe2) pe2.scrollIntoView(); }
     else if (a === 'clear') { S.cat = ''; S.colorF = null; $('#q').value = ''; shop(); }
     else if (a === 'goto') { var ge = document.getElementById(t.dataset.v); if (ge) ge.scrollIntoView(); }
     else if (a === 'waord') { var wo = S.oc && S.oc[id]; if (wo) { if (S.refs && S.refs[id] && wo.payment_status === 'pending') { wo.payment_status = 'review'; wo.payment_ref = S.refs[id]; } window.open('https://wa.me/' + S.cfg.whatsapp + '?text=' + encodeURIComponent(waOrderText(wo)), '_blank'); } }
+    else if (a === 'pst') { S.A.pst = t.dataset.v; aProjects($('#abody')); }
+    else if (a === 'papprove' || a === 'preject') { api('/admin/projects/' + id, { method: 'PATCH', body: { status: a === 'papprove' ? 'approved' : 'rejected' } }).then(function () { toast(a === 'papprove' ? 'تم النشر' : 'تم الرفض'); aProjects($('#abody')); }).catch(function (x) { toast(x.message); }); }
+    else if (a === 'pdel') { if (confirm('حذف الصورة نهائياً؟')) api('/admin/projects/' + id, { method: 'DELETE' }).then(function () { toast('تم الحذف'); aProjects($('#abody')); }).catch(function (x) { toast(x.message); }); }
     else if (a === 'odel') { if (confirm('حذف الطلب #' + id + ' نهائياً؟')) api('/admin/orders/' + id, { method: 'DELETE' }).then(function () { toast('تم حذف الطلب'); aOrders($('#abody')); }).catch(function (x) { toast(x.message); }); }
     else if (a === 'opurge') { if (confirm('حذف كل الطلبات الملغاة نهائياً؟ لا يمكن التراجع.')) api('/admin/orders/purge-cancelled', { method: 'POST', body: {} }).then(function (r) { toast('تم حذف ' + r.deleted + ' طلب'); aOrders($('#abody')); }).catch(function (x) { toast(x.message); }); }
     else if (a === 'utoggle') api('/admin/users/' + id, { method: 'PATCH', body: { active: t.dataset.v === '1' } }).then(function () { aUsers($('#abody')); }).catch(function (x) { toast(x.message); });
@@ -597,8 +686,10 @@
     var b = document.createElement('div'); b.className = 'inst';
     b.innerHTML = '<span>ثبّت تطبيق برايت على موبايلك</span><button type="button" id="instgo">تثبيت</button><button type="button" class="g" id="instno" aria-label="إغلاق">✕</button>';
     document.body.appendChild(b);
-    $('#instgo').onclick = function () { dip.prompt(); b.remove(); };
-    $('#instno').onclick = function () { localStorage.setItem('noinstall', '1'); b.remove(); };
+    var setIH = function () { document.documentElement.style.setProperty('--insth', (b.isConnected ? b.offsetHeight + 12 : 0) + 'px'); };
+    setIH(); setTimeout(setIH, 60);
+    $('#instgo').onclick = function () { dip.prompt(); b.remove(); setIH(); };
+    $('#instno').onclick = function () { localStorage.setItem('noinstall', '1'); b.remove(); setIH(); };
   });
 
   function footer() {
