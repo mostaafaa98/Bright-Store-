@@ -470,3 +470,34 @@ html.adm-on .top::before{background:var(--paper);backdrop-filter:none!important;
 /* share menu rows must stay readable: the global button rule paints them near-white */
 .share-menu>*{color:var(--ink)!important}
 .share-menu>*:hover{background:var(--brand-bg)!important;color:var(--ink)!important}
+
+/* ===== mobile audit fixes: colour chips, opaque header, compact buy bar ===== */
+/* colour chip: buttons live inside the photo so nothing hangs off the card edge */
+.sw .s i{position:relative;overflow:visible;height:auto!important;aspect-ratio:1/1;border:1px solid rgba(43,33,24,.07)}
+.sw .s i.ph{background:#efe9db;border:1px dashed #ddd0b8;color:transparent;padding:0}
+.sw .s i .zb,.sw .s i .pb{position:absolute;top:auto;width:20px;height:20px;min-height:0;border-radius:50%;border:0!important;background:rgba(255,255,255,.94)!important;color:#2B2118!important;padding:0!important;display:grid;place-items:center;font-size:11px;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.28);z-index:3;opacity:1}
+.sw .s i .zb{inset-inline-start:3px;top:3px}
+.sw .s i .pb{inset-inline-start:3px;bottom:3px}
+.sw .s i .pb svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sw .s i .zb:active,.sw .s i .pb:active{transform:scale(.9)}
+
+/* header must be fully opaque so scrolled content never shows through it */
+@media(max-width:600px){.top::before{background:var(--paper);backdrop-filter:none;-webkit-backdrop-filter:none}}
+
+/* buy bar: one compact row instead of a tall card, clear of the floating buttons */
+@media(max-width:900px){
+  .pp-buy .sbar{padding:9px 12px!important;display:flex;align-items:center;gap:10px;border-radius:16px;bottom:calc(4px + env(safe-area-inset-bottom,0px))}
+  .pp-buy .sbar .tot{padding:0!important;margin:0;flex:1 1 auto;display:flex;flex-direction:column;gap:1px;font-size:12.5px;line-height:1.3;min-width:0}
+  .pp-buy .sbar .tot span:first-child{color:var(--mut);font-weight:600;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pp-buy .sbar .tot span:last-child{font-size:15px;font-weight:800}
+  .pp-buy .sbar .blk{flex:0 0 auto;width:auto!important;max-width:58%;min-height:44px;min-width:118px;padding:0 16px;font-size:14.5px;border-radius:14px;margin:0;white-space:nowrap}
+}
+
+/* product page on mobile: keep the zoom affordance clear of the floating buttons, and fit the three specs on one row */
+@media(max-width:900px){
+  .pp-media .img.zoomable::after{top:10px;bottom:auto;inset-inline-end:10px;width:30px;height:30px;background-size:17px}
+  .spec-row.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+  .spec-row.big .spec-c{padding:7px 9px;border-radius:12px;gap:2px}
+  .spec-row.big .spec-c small{font-size:10px}
+  .spec-row.big .spec-c b{font-size:11.5px}
+}

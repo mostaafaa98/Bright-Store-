@@ -283,7 +283,14 @@
     var sw = $('#sw'); if (!sw) return; var q = M.q.toLowerCase();
     var vis = S.colors.filter(function (c) { return M.p.color_ids.indexOf(c.id) > -1 && (!q || (c.name + ' ' + c.code).toLowerCase().indexOf(q) > -1); }); vis.sort(function (a, b) { return (a.oos ? 1 : 0) - (b.oos ? 1 : 0); }); M.vis = vis.filter(function (c) { return !c.oos; }).map(function (c) { return c.id; });
     sw.innerHTML = vis.map(function (c) {
-      var n = M.sel[c.id] || 0; return '<div class="s' + (n ? ' on' : '') + (c.oos ? ' oos' : '') + '"' + (c.oos ? ' data-miss="' + M.p.id + ':' + c.id + '" role="button"' : ' data-act="pick" data-id="' + c.id + '"') + '>' + (c.t && !c.oos ? '<button type="button" class="zb" data-act="zoomc" data-id="' + c.id + '" aria-label="تكبير الصورة">⤢</button>' : '') + (!c.oos ? '<button type="button" class="pb' + (window.BRpal && window.BRpal.has(M.p.id, c.id) ? ' on' : '') + '" data-pal="' + M.p.id + ':' + c.id + '" aria-label="لوحة الألوان">' + (window.BRico || '+') + '</button>' : '') + '<i' + (c.t ? '' : ' class="ph"') + ' style="' + esc(cbg(c)) + '">' + (c.t ? '' : esc(c.code)) + '</i><span class="cd">' + esc(c.code) + '</span>' + (c.oos ? '<span class="ox">غير متوفر ›</span>' : (n ? '<span class="mini"><button type="button" data-act="mdec" data-k="' + c.id + '" aria-label="إنقاص">−</button><b>' + n + '</b><button type="button" data-act="minc" data-k="' + c.id + '" aria-label="زيادة">+</button></span>' : (c.name ? '<span class="cn">' + esc(c.name) + '</span>' : ''))) + '</div>';
+      var n = M.sel[c.id] || 0;
+      var palOn = window.BRpal && window.BRpal.has(M.p.id, c.id) ? ' on' : '';
+      var chip = (c.t && !c.oos ? '<button type="button" class="zb" data-act="zoomc" data-id="' + c.id + '" aria-label="تكبير الصورة">⤢</button>' : '') +
+        (!c.oos ? '<button type="button" class="pb' + palOn + '" data-pal="' + M.p.id + ':' + c.id + '" aria-label="لوحة الألوان">' + (window.BRico || '+') + '</button>' : '');
+      return '<div class="s' + (n ? ' on' : '') + (c.oos ? ' oos' : '') + '"' + (c.oos ? ' data-miss="' + M.p.id + ':' + c.id + '" role="button"' : ' data-act="pick" data-id="' + c.id + '"') + '>' +
+        '<i' + (c.t ? '' : ' class="ph"') + ' style="' + esc(cbg(c) + '!important') + '">' + chip + '</i>' +
+        '<span class="cd">' + esc(c.code) + '</span>' +
+        (c.oos ? '<span class="ox">غير متوفر ›</span>' : (n ? '<span class="mini"><button type="button" data-act="mdec" data-k="' + c.id + '" aria-label="إنقاص">−</button><b>' + n + '</b><button type="button" data-act="minc" data-k="' + c.id + '" aria-label="زيادة">+</button></span>' : (c.name ? '<span class="cn">' + esc(c.name) + '</span>' : ''))) + '</div>';
     }).join('') || '<span class="mut">لا توجد ألوان مطابقة.</span>';
   }
   function step(kind, key, n) { return '<span class="step"><button class="g sm" data-act="' + kind + 'dec" data-k="' + esc(key) + '" aria-label="إنقاص">−</button><input type="number" min="0" value="' + n + '" data-act="' + kind + 'set" data-k="' + esc(key) + '" aria-label="الكمية"><button class="g sm" data-act="' + kind + 'inc" data-k="' + esc(key) + '" aria-label="زيادة">+</button></span>'; }
