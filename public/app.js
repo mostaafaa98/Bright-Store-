@@ -361,48 +361,76 @@
     ({ home: aHome, products: aProducts, colors: aColors, orders: aOrders, projects: aProjects, reports: aReports, audit: aAudit, settings: aSettings, users: aUsers }[S.A.tab])(body);
   }
   function aHome(b) {
-    api('/admin/stats').then(function (s) {
-      var ser = s.series || [], peak = 0, peakDay = null;
-      ser.forEach(function (p) { if (p.tot > peak) { peak = p.tot; peakDay = p; } });
-      var top = peak || 1;
-      function cnt(n) { return Number(n || 0).toLocaleString('ar-EG'); }
-      function km(c) { var v = c / 100; if (v >= 1000) { var k = v / 1000; return (k >= 10 ? Math.round(k) : Math.round(k * 10) / 10).toLocaleString('ar-EG') + ' ألف'; } return Math.round(v).toLocaleString('ar-EG'); }
-      function dl(d) { var x = (d || '').slice(5).split('-'); return Number(x[1]) + '/' + Number(x[0]); }
-      var bars = ser.map(function (p) {
-        var h = p.tot ? Math.max(6, Math.round(p.tot / top * 100)) : 0;
-        return '<div class="bcol' + (peakDay && p.d === peakDay.d && p.tot ? ' peak' : '') + '" title="' + dl(p.d) + ' — ' + egp(p.tot) + ' (' + cnt(p.n) + ' طلب)">' +
-          (h ? '<i style="height:' + h + '%"></i>' : '<i class="z"></i>') + '</div>';
-      }).join('');
-      var every = ser.length > 20 ? 5 : (ser.length > 12 ? 2 : 1);
-      var axis = ser.map(function (p, i) { return '<span>' + ((i % every === 0 || i === ser.length - 1) ? dl(p.d) : '') + '</span>'; }).join('');
-      var mname = '';
-      try { mname = new Date((s.monthLabel || '') + '-02').toLocaleDateString('ar-EG', { month: 'long' }); } catch (e) { mname = ''; }
-      var unpaid = Math.max(0, (s.month || 0) - (s.collected || 0));
-      var todayLbl = '';
-      try { todayLbl = new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { todayLbl = ''; }
-      var low = s.low || [];
-      b.innerHTML = '<div class="dash">' +
-        '<div class="dhead"><div><span class="eyeb">لوحة برايت</span><h2>نظرة عامة</h2><p class="mut">' + esc(todayLbl) + ' — ملخص الطلبات والمبيعات</p></div>' +
-        '<span class="dhint"><i></i>الطلبات الملغاة غير محسوبة</span></div>' +
-        '<div class="dstats">' +
-          '<div class="dcard stat hero"><span class="st-ic">' + ic('money') + '</span><span class="st-l">قيمة الطلبات · الشهر</span><b class="st-v">' + egp(s.month) + '</b><span class="st-s">' + cnt(s.ordersMonth) + ' طلب هذا الشهر</span></div>' +
-          '<div class="dcard stat paid"><span class="st-ic">' + ic('check') + '</span><span class="st-l">المبالغ المحصّلة</span><b class="st-v">' + egp(s.collected) + '</b><span class="st-s">' + (unpaid ? 'لسه ما اتحصّلش ' + egp(unpaid) : 'كل طلبات الشهر اتحصّلت') + '</span></div>' +
-          '<div class="dcard stat"><span class="st-ic">' + ic('bell') + '</span><span class="st-l">طلبات جديدة</span><b class="st-v">' + cnt(s.newOrders) + '</b><span class="st-s">محتاجة تأكيد</span></div>' +
-          '<div class="dcard stat"><span class="st-ic">' + ic('clock') + '</span><span class="st-l">تحويلات للمراجعة</span><b class="st-v">' + cnt(s.review) + '</b><span class="st-s">بانتظار مراجعة الدفع</span></div>' +
+    api('/admin/stats').then(function (s) { S.A.stats = s; paintHome(b); })
+      .catch(function (x) { b.innerHTML = '<div class="panel err">' + esc(x.message) + '</div>'; });
+  }
+  function deltaTag(cur, prev) {
+    if (!prev) return '';
+    var p = Math.round((cur - prev) / prev * 100);
+    if (!p) return '<span class="delta flat">زي الفترة اللي فاتت</span>';
+    return '<span class="delta ' + (p > 0 ? 'up' : 'down') + '">' + (p > 0 ? '▲' : '▼') + ' ' + Number(Math.abs(p)).toLocaleString('ar-EG') + '٪</span>';
+  }
+  function paintHome(b) {
+    var s = S.A.stats; if (!s) return;
+    var per = S.A.period === '14' ? '14' : 'month';
+    var ser = (per === '14' ? s.series14 : s.series) || [];
+    var tot = per === '14' ? s.series14Total : s.seriesTotal;
+    var ords = per === '14' ? s.series14Orders : s.seriesOrders;
+    var peak = 0, peakDay = null;
+    ser.forEach(function (p) { if (p.tot > peak) { peak = p.tot; peakDay = p; } });
+    var top = peak || 1;
+    function cnt(n) { return Number(n || 0).toLocaleString('ar-EG'); }
+    function dl(d) { var x = (d || '').slice(5, 10).split('-'); return Number(x[1]) + '/' + Number(x[0]); }
+    function tm(t) { return (t || '').slice(11, 16); }
+    var bars = ser.map(function (p) {
+      var h = p.tot ? Math.max(6, Math.round(p.tot / top * 100)) : 0;
+      return '<div class="bcol' + (peakDay && p.d === peakDay.d && p.tot ? ' peak' : '') + '" title="' + dl(p.d) + ' — ' + egp(p.tot) + ' (' + cnt(p.n) + ' طلب)">' +
+        (h ? '<i style="height:' + h + '%"></i>' : '<i class="z"></i>') + '</div>';
+    }).join('');
+    var every = ser.length > 20 ? 5 : (ser.length > 12 ? 2 : 1);
+    var axis = ser.map(function (p, i) { return '<span>' + ((ser.length - 1 - i) % every === 0 ? dl(p.d) : '') + '</span>'; }).join('');
+    var mname = '';
+    try { mname = new Date((s.monthLabel || '') + '-02').toLocaleDateString('ar-EG', { month: 'long' }); } catch (e) { mname = ''; }
+    var unpaid = Math.max(0, (s.month || 0) - (s.collected || 0));
+    var pct = s.month ? Math.min(100, Math.round(s.collected / s.month * 100)) : 0;
+    var todayLbl = '';
+    try { todayLbl = new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { todayLbl = ''; }
+    var low = s.low || [], recent = s.recent || [];
+    var SP = { new: 'p-new', processing: 'p-gold', shipped: 'p-gold', delivered: 'p-ok', cancelled: 'p-bad' };
+    b.innerHTML = '<div class="dash">' +
+      '<div class="dhead"><div><span class="eyeb">لوحة برايت</span><h2>نظرة عامة</h2><p class="mut">' + esc(todayLbl) + ' — ملخص الطلبات والمبيعات</p></div>' +
+      '<span class="dhint"><i></i>الطلبات الملغاة غير محسوبة</span></div>' +
+      '<div class="dstats">' +
+        '<div class="dcard stat hero"><span class="st-ic">' + ic('money') + '</span><span class="st-l">قيمة الطلبات · الشهر</span>' +
+          '<div class="st-row"><b class="st-v">' + egp(s.month) + '</b>' + deltaTag(s.month, s.prevMonthTotal) + '</div>' +
+          '<span class="st-s">' + cnt(s.ordersMonth) + ' طلب هذا الشهر</span>' + (s.prevMonthTotal ? '<span class="st-s">الشهر اللي فات ' + egp(s.prevMonthTotal) + '</span>' : '') + '</div>' +
+        '<div class="dcard stat paid"><span class="st-ic">' + ic('check') + '</span><span class="st-l">المبالغ المحصّلة</span>' +
+          '<div class="st-row"><b class="st-v">' + egp(s.collected) + '</b>' + deltaTag(s.collected, s.prevCollected) + '</div>' +
+          '<div class="pbar" role="img" aria-label="نسبة المحصّل ' + pct + '٪"><i style="width:' + pct + '%"></i></div>' +
+          '<span class="st-s">' + cnt(pct) + '٪ محصّل</span><span class="st-s">' + (unpaid ? 'الباقي ' + egp(unpaid) : 'كله اتحصّل') + '</span></div>' +
+        '<div class="dcard stat"><span class="st-ic">' + ic('bell') + '</span><span class="st-l">طلبات جديدة</span><b class="st-v">' + cnt(s.newOrders) + '</b><span class="st-s">محتاجة تأكيد</span></div>' +
+        '<div class="dcard stat"><span class="st-ic">' + ic('clock') + '</span><span class="st-l">تحويلات للمراجعة</span><b class="st-v">' + cnt(s.review) + '</b><span class="st-s">بانتظار مراجعة الدفع</span></div>' +
+      '</div>' +
+      '<div class="drow">' +
+        '<section class="dcard chart"><div class="ch-h"><div><b>حركة المبيعات</b><span class="mut">' + (per === '14' ? 'آخر ١٤ يوم' : esc(mname)) + '</span></div>' +
+          '<div class="ptog"><button type="button" class="g sm' + (per === 'month' ? ' on' : '') + '" data-act="period" data-v="month">الشهر</button><button type="button" class="g sm' + (per === '14' ? ' on' : '') + '" data-act="period" data-v="14">١٤ يوم</button></div></div>' +
+        '<div class="ch-bars" dir="ltr" style="--n:' + ser.length + '">' + bars + '</div><div class="ch-axis" dir="ltr" style="--n:' + ser.length + '">' + axis + '</div>' +
+        '<div class="ch-f"><span>' + (peakDay ? 'أعلى يوم ' + dl(peakDay.d) + ' — ' + egp(peakDay.tot) : 'لا مبيعات في الفترة دي') + '</span><span>الإجمالي ' + egp(tot) + ' · ' + cnt(ords) + ' طلب</span></div></section>' +
+        '<div class="dside">' +
+          '<div class="dcard"><div class="ch-h"><div><b>مخزون منخفض</b></div><span class="chip">' + cnt(low.length) + '</span></div>' +
+            (low.length ? low.slice(0, 5).map(function (p) { return '<div class="lrow"><span>' + esc(p.name) + '</span><b>' + cnt(p.stock) + '</b></div>'; }).join('') : '<p class="mut" style="margin:0">لا يوجد منتج منخفض المخزون.</p>') + '</div>' +
+          '<div class="dcard"><div class="ch-h"><div><b>صور العملاء</b><span class="mut">بانتظار المراجعة</span></div><span class="chip">' + cnt(s.pendingPhotos) + '</span></div>' +
+            '<p class="mut" style="margin:0 0 10px">' + (s.pendingPhotos ? 'فيه صور مستنية موافقتك قبل ما تظهر في المتجر.' : 'مفيش صور جديدة بانتظار المراجعة.') + '</p>' +
+            (can('products') ? '<button type="button" class="g sm" data-act="tab" data-v="projects">راجع الصور</button>' : '') + '</div>' +
+          (recent.length ? '<div class="dcard"><div class="ch-h"><div><b>آخر النشاط</b><span class="mut">آخر الطلبات</span></div><span class="chip">' + cnt(recent.length) + '</span></div>' +
+            recent.map(function (o) {
+              return '<div class="arow"><div class="a1"><b>#' + cnt(o.id) + '</b> <span>' + esc(o.name || 'عميل') + '</span></div>' +
+                '<div class="a2"><span class="pill ' + (SP[o.status] || 'p-new') + '">' + (ST[o.status] || esc(o.status)) + '</span><b>' + egp(o.total_cents) + '</b></div>' +
+                '<span class="at">' + dl(o.created_at) + ' · ' + tm(o.created_at) + '</span></div>';
+            }).join('') +
+            (can('orders') ? '<button type="button" class="g sm" data-act="tab" data-v="orders" style="margin-top:10px">كل الطلبات</button>' : '') + '</div>' : '') +
         '</div>' +
-        '<div class="drow">' +
-          '<section class="dcard chart"><div class="ch-h"><div><b>حركة المبيعات</b><span class="mut">' + esc(mname) + ' — من أول الشهر</span></div><span class="chip">' + egp(s.seriesTotal) + '</span></div>' +
-          '<div class="ch-bars" dir="ltr" style="--n:' + ser.length + '">' + bars + '</div><div class="ch-axis" dir="ltr" style="--n:' + ser.length + '">' + axis + '</div>' +
-          '<div class="ch-f"><span>' + (peakDay ? 'أعلى يوم ' + dl(peakDay.d) + ' — ' + egp(peakDay.tot) : 'لا مبيعات هذا الشهر') + '</span><span>' + cnt(s.seriesOrders) + ' طلب</span></div></section>' +
-          '<div class="dside">' +
-            '<div class="dcard"><div class="ch-h"><div><b>مخزون منخفض</b></div><span class="chip">' + cnt(low.length) + '</span></div>' +
-              (low.length ? low.slice(0, 5).map(function (p) { return '<div class="lrow"><span>' + esc(p.name) + '</span><b>' + cnt(p.stock) + '</b></div>'; }).join('') : '<p class="mut" style="margin:0">لا يوجد منتج منخفض المخزون.</p>') + '</div>' +
-            '<div class="dcard"><div class="ch-h"><div><b>صور العملاء</b><span class="mut">بانتظار المراجعة</span></div><span class="chip">' + cnt(s.pendingPhotos) + '</span></div>' +
-              '<p class="mut" style="margin:0 0 10px">' + (s.pendingPhotos ? 'فيه صور مستنية موافقتك قبل ما تظهر في المتجر.' : 'مفيش صور جديدة بانتظار المراجعة.') + '</p>' +
-              (can('products') ? '<button type="button" class="g sm" data-act="tab" data-v="projects">راجع الصور</button>' : '') + '</div>' +
-          '</div>' +
-        '</div></div>';
-    }).catch(function (x) { b.innerHTML = '<div class="panel err">' + esc(x.message) + '</div>'; });
+      '</div></div>';
   }
   function f(n, l, t, v, x) { return '<div><label>' + l + '</label><input name="' + n + '" type="' + (t || 'text') + '" ' + (x || '') + ' value="' + esc(v == null ? '' : v) + '"></div>'; }
   function renderPC() {
@@ -648,6 +676,7 @@
     else if (a === 'cinc' || a === 'cdec') { S.cart[k] = capCart(k, (S.cart[k] || 0) + (a === 'cinc' ? 1 : -1)); if (S.cart[k] <= 0) delete S.cart[k]; saveCart(); cart(); }
     else if (a === 'copy') { (navigator.clipboard ? navigator.clipboard.writeText(t.dataset.v) : Promise.reject()).then(function () { toast('تم النسخ'); }, function () { toast(t.dataset.v); }); }
     else if (a === 'tab') { S.A.tab = t.dataset.v; adminView(); }
+    else if (a === 'period') { S.A.period = t.dataset.v; paintHome($('#abody')); }
     else if (a === 'edit') { S.edit = Number(id); S.pcInit = false; aProducts($('#abody')); window.scrollTo(0, 0); }
     else if (a === 'canceledit') { S.edit = null; S.pcInit = false; aProducts($('#abody')); }
     else if (a === 'hide') api('/admin/products/' + id + '/hidden', { method: 'PATCH', body: { hidden: t.dataset.v === '1' } }).then(function () { toast(t.dataset.v === '1' ? 'تم إيقاف المنتج مؤقتاً' : 'تم تفعيل المنتج'); reAdmin(); });
@@ -718,6 +747,7 @@
   window.addEventListener('hashchange', route);
   window.addEventListener('scroll', function () { SCR[location.hash.replace('#/', '').split('?')[0]] = window.scrollY; }, { passive: true });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () { });
+  var shade = document.createElement('div'); shade.className = 'topshade'; shade.setAttribute('aria-hidden', 'true'); document.body.appendChild(shade);
   var dip = null;
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault(); dip = e; if (localStorage.getItem('noinstall')) return;

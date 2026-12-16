@@ -372,16 +372,32 @@ app.post('/api/admin/telegram/test', auth, can('settings'), wrap(async (req, res
 app.get('/api/admin/stats', auth, can(), (req, res) => {
   const one = sql => db.prepare(sql).get();
   const NC = "status!='cancelled'", THIS_MONTH = "strftime('%Y-%m',created_at,'localtime')=strftime('%Y-%m','now','localtime')";
-  const rows = db.prepare(`SELECT date(created_at,'localtime') d, COALESCE(SUM(total_cents),0) tot, COUNT(*) n FROM orders WHERE ${NC} AND ${THIS_MONTH} GROUP BY d`).all();
-  const byDay = {}; rows.forEach(r => { byDay[r.d] = r; });
+  const u = db.prepare('SELECT role,perms FROM users WHERE id=?').get(req.user.id);
+  const canOrders = !!u && (u.role === 'admin' || String(u.perms || '').split(',').includes('orders'));
   const today = one("SELECT date('now','localtime') d").d;
   const dayNum = Number(today.slice(8, 10));
+  const monthStart = today.slice(0, 8) + '01';
+  const prevMonth = one("SELECT strftime('%Y-%m', date('now','localtime','start of month','-1 month')) v").v;
+  const prevDayNum = Number(one("SELECT CAST(strftime('%d', date('now','localtime','start of month','-1 day')) AS INTEGER) v").v);
+  const prevSpan = Math.min(dayNum, prevDayNum);
+  const dayRows = db.prepare(`SELECT date(created_at,'localtime') d, COALESCE(SUM(total_cents),0) tot, COUNT(*) n FROM orders WHERE ${NC} AND ${THIS_MONTH} GROUP BY d`).all();
+  const byDay = {}; dayRows.forEach(r => { byDay[r.d] = r; });
   const series = [];
   for (let i = 1; i <= dayNum; i++) {
-    const d = today.slice(0, 8) + String(i).padStart(2, '0');
+    const d = monthStart.slice(0, 8) + String(i).padStart(2, '0');
     const r = byDay[d] || { tot: 0, n: 0 };
     series.push({ d, tot: r.tot, n: r.n });
   }
+  const rows14 = db.prepare(`SELECT date(created_at,'localtime') d, COALESCE(SUM(total_cents),0) tot, COUNT(*) n FROM orders WHERE ${NC} AND date(created_at,'localtime') >= date('now','localtime','-13 days') GROUP BY d`).all();
+  const by14 = {}; rows14.forEach(r => { by14[r.d] = r; });
+  const series14 = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = one(`SELECT date('now','localtime','-${i} days') d`).d;
+    const r = by14[d] || { tot: 0, n: 0 };
+    series14.push({ d, tot: r.tot, n: r.n });
+  }
+  const sum = a => a.reduce((x, p) => x + p.tot, 0), cnt = a => a.reduce((x, p) => x + p.n, 0);
+  const prevWhere = `strftime('%Y-%m',created_at,'localtime')='${prevMonth}' AND CAST(strftime('%d',created_at,'localtime') AS INTEGER)<=${prevSpan} AND ${NC}`;
   res.json({
     today: one(`SELECT COALESCE(SUM(total_cents),0) v FROM orders WHERE ${NC} AND date(created_at,'localtime')=date('now','localtime')`).v,
     month: one(`SELECT COALESCE(SUM(total_cents),0) v FROM orders WHERE ${NC} AND ${THIS_MONTH}`).v,
@@ -392,9 +408,18 @@ app.get('/api/admin/stats', auth, can(), (req, res) => {
     review: one("SELECT COUNT(*) v FROM orders WHERE payment_status='review' AND status!='cancelled'").v,
     pendingPhotos: one("SELECT COUNT(*) v FROM project_photos WHERE status='pending'").v,
     monthLabel: today.slice(0, 7),
+    prevMonth,
+    prevSpan,
+    prevMonthTotal: one(`SELECT COALESCE(SUM(total_cents),0) v FROM orders WHERE ${prevWhere}`).v,
+    prevCollected: one(`SELECT COALESCE(SUM(total_cents),0) v FROM orders WHERE payment_status='paid' AND ${prevWhere}`).v,
     series,
-    seriesTotal: series.reduce((a, p) => a + p.tot, 0),
-    seriesOrders: series.reduce((a, p) => a + p.n, 0),
+    seriesTotal: sum(series),
+    seriesOrders: cnt(series),
+    series14,
+    series14Total: sum(series14),
+    series14Orders: cnt(series14),
+    recent: canOrders ? db.prepare("SELECT id,name,total_cents,status,payment_status,created_at FROM orders ORDER BY created_at DESC, id DESC LIMIT 5").all() : [],
+    canOrders,
     low: db.prepare('SELECT id,name,stock FROM products WHERE active=1 AND stock IS NOT NULL AND stock<=10 ORDER BY stock LIMIT 10').all() });
 });
 app.get('/api/admin/audit', auth, can('audit'), (req, res) => {

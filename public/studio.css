@@ -364,3 +364,29 @@ html.adm-on .top::before{background:var(--paper);backdrop-filter:none!important;
 :root[data-theme=dark] .stat.hero{background:linear-gradient(150deg,#2E2519 0%,#1F1912 100%);border-color:#3A2F20}
 :root[data-theme=dark] .stat.paid .st-ic{background:#16301F;color:#8FD6A8}
 :root[data-theme=dark] .chip{background:#1E1812;border-color:#34291D}
+/* dashboard v2: deltas, collections bar, period toggle, activity */
+.st-row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.delta{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--mist);border:1px solid var(--line);color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.delta.up{background:#EAF3EC;border-color:#CFE6D7;color:#2F7D4F}
+.delta.down{background:#FDECEC;border-color:#F5D3D3;color:#B42318}
+.pbar{height:7px;border-radius:999px;background:var(--line);overflow:hidden;margin:9px 0 7px}
+.pbar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#8D7955,#B8A47C)}
+.ptog{display:inline-flex;gap:3px;background:var(--mist);border:1px solid var(--line);border-radius:999px;padding:3px}
+.ptog .g.sm{min-height:30px;padding:5px 12px;font-size:12px;border:0!important;background:transparent!important;color:var(--mut)!important;border-radius:999px!important;box-shadow:none!important;font-weight:600}
+.ptog .g.sm.on{background:var(--paper)!important;color:var(--ink)!important;border:1px solid var(--line)!important;font-weight:700}
+.arow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.arow .a1{display:flex;gap:6px;align-items:baseline;min-width:0}
+.arow .a1 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}
+.arow .a1 b{color:var(--mut);font-weight:700;font-variant-numeric:tabular-nums}
+.arow .a2{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+.arow .a2 b{font-variant-numeric:tabular-nums;font-size:12.5px}
+.arow .at{grid-column:1/-1;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+:root[data-theme=dark] .delta.up{background:#16301F;border-color:#254A33;color:#8FD6A8}
+:root[data-theme=dark] .delta.down{background:#3A1A1A;border-color:#5A2A2A;color:#FF9B9B}
+/* keep page content from showing through the gap above the floating header */
+.topshade{position:fixed;inset-inline:0;top:0;height:calc(var(--insth,0px) + 10px);background:var(--mist);z-index:15;pointer-events:none}
+/* dashboard v2 layout fixes */
+.dstats .stat{text-align:start}
+.st-row{justify-content:flex-start}
+.ch-h{flex-wrap:wrap}
+.ptog .g.sm{white-space:nowrap}
