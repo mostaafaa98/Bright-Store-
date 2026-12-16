@@ -465,3 +465,5 @@ html.adm-on .top::before{background:var(--paper);backdrop-filter:none!important;
 .share-menu{animation:none!important;opacity:1}
 .share-menu>*{opacity:1;animation:none!important}
 .pp-sel[hidden]{display:none}
+/* keep the floating WhatsApp button clear of the sticky buy bar on product pages */
+@media(max-width:900px){.pp-buy .sbar{padding-inline-start:72px}}
