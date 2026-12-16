@@ -138,7 +138,7 @@ app.post('/api/assistant', chatLimiter, wrap(async (req, res) => {
   if (!m.length || m[m.length - 1].role !== 'user' || !m[m.length - 1].content.trim()) return fail(res, 400, 'اكتب سؤالك');
   res.json(await assistantReply(m));
 }));
-app.get(['/healthz', '/api/health'], (req, res) => res.type('text').send('ok'));
+app.get(['/healthz', '/api/health'], (req, res) => { res.set('X-Uptime', String(Math.round(process.uptime()))); res.type('text').send('ok'); });
 app.get('/api/config', (req, res) => {
   const s = settings();
   res.json({ shop: s.shop_name, halfMin: +s.half_min, wholeMin: +s.whole_min, whatsapp: s.whatsapp_number,

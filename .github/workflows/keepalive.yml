@@ -1,14 +1,48 @@
 name: keepalive
-# Pings the store every ~5 minutes so the free Render instance does not go to sleep.
+# Keeps the free Render instance awake.
+#
+# GitHub throttles `schedule:` workflows hard (this one was firing about twice a
+# day instead of every 5 minutes, so the store slept in between and visitors hit a
+# 30-60s cold start). So the work is done by a long-running job that pings every
+# 4 minutes for ~5h45m and then hands over to the next run through the concurrency
+# queue. A run started by workflow_dispatch is not throttled, so the chain keeps
+# going. The 6-hourly cron is only a watchdog in case the chain ever breaks.
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '17 */6 * * *'
   workflow_dispatch:
-permissions: {}
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 350
     steps:
-      - name: Ping
-        run: curl -fsS --retry 3 --retry-delay 10 --max-time 60 https://bright-store.onrender.com/healthz
+      - name: Ping the store every 4 minutes
+        run: |
+          END=$((SECONDS + 20700))
+          i=0
+          while [ $SECONDS -lt $END ]; do
+            i=$((i + 1))
+            # healthz keeps the web service awake; every 3rd ping also reads the
+            # catalogue so the database connection stays warm too.
+            if [ $((i % 3)) -eq 0 ]; then
+              curl -fsS --max-time 90 -o /dev/null https://bright-store.onrender.com/api/products || true
+            else
+              curl -fsS --max-time 90 -o /dev/null https://bright-store.onrender.com/healthz || true
+            fi
+            sleep 240
+          done
+      - name: Hand over to the next run
+        if: always()
+        run: |
+          curl -fsS -X POST \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/keepalive.yml/dispatches" \
+            -d '{"ref":"main"}'
