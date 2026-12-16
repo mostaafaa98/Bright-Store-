@@ -380,6 +380,7 @@
     ser.forEach(function (p) { if (p.tot > peak) { peak = p.tot; peakDay = p; } });
     var top = peak || 1;
     function cnt(n) { return Number(n || 0).toLocaleString('ar-EG'); }
+    function cntV(n, unit) { var v = Number(n || 0); if (v) return cnt(v); return '<span class="zv">\u0660 ' + unit + '</span>'; }
     function dl(d) { var x = (d || '').slice(5, 10).split('-'); return Number(x[1]) + '/' + Number(x[0]); }
     function tm(t) { return (t || '').slice(11, 16); }
     var bars = ser.map(function (p) {
@@ -408,8 +409,8 @@
           '<div class="st-row"><b class="st-v">' + egp(s.collected) + '</b>' + deltaTag(s.collected, s.prevCollected) + '</div>' +
           '<div class="pbar" role="img" aria-label="نسبة المحصّل ' + pct + '٪"><i style="width:' + pct + '%"></i></div>' +
           '<span class="st-s">' + cnt(pct) + '٪ محصّل</span><span class="st-s">' + (unpaid ? 'الباقي ' + egp(unpaid) : 'كله اتحصّل') + '</span></div>' +
-        '<div class="dcard stat"><span class="st-ic">' + ic('bell') + '</span><span class="st-l">طلبات جديدة</span><b class="st-v">' + cnt(s.newOrders) + '</b><span class="st-s">محتاجة تأكيد</span></div>' +
-        '<div class="dcard stat"><span class="st-ic">' + ic('clock') + '</span><span class="st-l">تحويلات للمراجعة</span><b class="st-v">' + cnt(s.review) + '</b><span class="st-s">بانتظار مراجعة الدفع</span></div>' +
+        '<div class="dcard stat"><span class="st-ic">' + ic('bell') + '</span><span class="st-l">طلبات جديدة</span><b class="st-v">' + cntV(s.newOrders, 'طلب') + '</b><span class="st-s">محتاجة تأكيد</span></div>' +
+        '<div class="dcard stat"><span class="st-ic">' + ic('clock') + '</span><span class="st-l">تحويلات للمراجعة</span><b class="st-v">' + cntV(s.review, 'تحويل') + '</b><span class="st-s">بانتظار مراجعة الدفع</span></div>' +
       '</div>' +
       '<div class="drow">' +
         '<section class="dcard chart"><div class="ch-h"><div><b>حركة المبيعات</b><span class="mut">' + (per === '14' ? 'آخر ١٤ يوم' : esc(mname)) + '</span></div>' +

@@ -387,6 +387,10 @@ html.adm-on .top::before{background:var(--paper);backdrop-filter:none!important;
 .topshade{position:fixed;inset-inline:0;top:0;height:calc(var(--insth,0px) + 10px);background:var(--mist);z-index:15;pointer-events:none}
 /* dashboard v2 layout fixes */
 .dstats .stat{text-align:start}
+/* Arabic-Indic zero reads as a stray dot at display size: draw it larger so it reads as ٠ */
+/* Arabic-Indic zero is a dot: at display size it reads as a stray bullet, so a zero count
+   renders at text size with its unit, the way Arabic UIs show "\u0660 \u0631\u0633\u0627\u0626\u0644" */
+.dstats .st-v .zv{font-size:.58em;font-weight:700;opacity:.8;letter-spacing:0}
 .st-row{justify-content:flex-start}
 .ch-h{flex-wrap:wrap}
 .ptog .g.sm{white-space:nowrap}
