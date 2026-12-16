@@ -251,7 +251,6 @@
     closeShare();
   }
   function shareUrl(p) { return location.origin + '/#/p/' + p.id; }
-  function lenOf(p) { var m = /(\d+(?:\.\d+)?)\s*(?:متر|م|m)/.exec(String(p.spec_length || '')); return m ? Number(m[1]) : 0; }
   function pxRel(p) {
     var rel = S.products.filter(function (x) { return x.id !== p.id && x.category === p.category; });
     if (rel.length < 3) S.products.forEach(function (x) { if (rel.length >= 3 || x.id === p.id || rel.indexOf(x) > -1) return; if ((x.color_ids || []).some(function (c) { return (p.color_ids || []).indexOf(c) > -1; })) rel.push(x); });
@@ -269,11 +268,7 @@
   }
   function sheetExtras(p) {
     var box = $('#px'); if (!box) return;
-    var len = lenOf(p), h = '';
-    if (len && p.unit !== 'كيلو') {
-      h += '<div class="px-row"><b>أحتاج كام ' + esc(p.unit) + '؟</b><div class="mut" style="margin:4px 0 8px">اكتب عدد الأمتار اللي الباترون طالبها، و' + esc(p.unit) + ' فيها ' + len + ' متر.</div>' +
-        '<div class="row"><input id="calm" type="number" min="1" inputmode="numeric" placeholder="عدد الأمتار"><button type="button" class="btn g" data-act="calcgo">احسب</button></div><div id="calr" class="mut" style="margin-top:6px"></div></div>';
-    }
+    var h = '';
     h += '<div class="px-row"><b>شغل عملاءنا</b><div id="pg" class="px-gal"><span class="mut">…</span></div><button type="button" class="btn g sm" style="margin-top:8px" data-act="projopen">شارك صورة شغلك</button><div id="pj" hidden></div></div>';
     box.innerHTML = h;
     api('/projects?product=' + p.id).then(function (rows) {
@@ -670,16 +665,6 @@
     else if (a === 'shnative') { nativeShare(M && M.p); }
     else if (a === 'shcopy') { copyShare(M && M.p); }
     else if (a === 'sharecopy') { var su = shareUrl(M.p); (navigator.clipboard ? navigator.clipboard.writeText(su) : Promise.reject()).then(function () { toast('تم نسخ لينك المنتج'); }, function () { toast(su); }); }
-    else if (a === 'calcgo') {
-      var lp = lenOf(M.p), mv = Number(($('#calm') || {}).value), need = mv > 0 && lp ? Math.max(1, Math.ceil(mv / lp)) : 0;
-      var cr = $('#calr'); if (cr) cr.innerHTML = need ? 'محتاج حوالي <b>' + need + ' ' + esc(M.p.unit) + '</b> <button type="button" class="btn sm" data-act="calcadd" data-n="' + need + '">أضف للسلة</button>' : 'اكتب عدد الأمتار الأول';
-    }
-    else if (a === 'calcadd') {
-      var cn = Number(t.dataset.n) || 0, ck = Object.keys(M.sel)[0];
-      if (!cn) return;
-      if (M.p.has_colors && !ck) { toast('اختار اللون الأول'); return; }
-      window.BRadd(M.p.id, ck ? Number(ck) : 0, cn); mSel(); toast('تمت الإضافة للسلة');
-    }
     else if (a === 'projopen') { var pj = $('#pj'); if (pj) { pj.hidden = false; pj.innerHTML = projForm(); var pn = $('#pjn'); if (pn && S.user) pn.value = S.user.name || ''; } }
     else if (a === 'projsub') {
       var nm = ($('#pjn') || {}).value || '', ph = ($('#pjp') || {}).value || '', cp = ($('#pjc') || {}).value || '';
