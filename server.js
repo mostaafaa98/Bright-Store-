@@ -350,6 +350,20 @@ app.post('/api/admin/images/:id/cover', auth, can('products'), (req, res) => {
 app.delete('/api/admin/images/:id', auth, can('products'), (req, res) => { db.prepare('DELETE FROM product_images WHERE id=?').run(Number(req.params.id)); res.json({ ok: true }); });
 
 // ---------- Admin: colors / settings / zones / stats / audit / backup ----------
+app.post('/api/admin/colors/hex', auth, can('colors'), wrap((req, res) => {
+  const rows = Array.isArray(req.body && req.body.items) ? req.body.items : [];
+  const up = db.prepare('UPDATE colors SET hex=? WHERE id=?');
+  let n = 0;
+  db.transaction(() => {
+    for (const r of rows.slice(0, 5000)) {
+      const id = Number(r && r.id), hex = String((r && r.hex) || '').trim();
+      if (!Number.isInteger(id) || !/^#[0-9a-f]{6}$/i.test(hex)) continue;
+      n += up.run(hex.toLowerCase(), id).changes;
+    }
+  })();
+  if (n) audit(req.user.name, 'colors', { id: 0, name: 'ألوان الخيوط' }, `تحديث ${n} درجة لون من صور المنتجات`);
+  res.json({ updated: n });
+}));
 app.post('/api/admin/colors/bulk', auth, can('colors'), wrap((req, res) => {
   const up = db.prepare('INSERT INTO colors(code,line,name,hex,active) VALUES(?,\'\',?,?,1) ON CONFLICT(line,code) DO UPDATE SET name=excluded.name,hex=excluded.hex,active=1');
   const link = db.prepare('INSERT OR IGNORE INTO product_colors(product_id,color_id) SELECT p.id,c.id FROM products p, colors c WHERE p.has_colors=1 AND c.code=? AND c.line=\'\'');
