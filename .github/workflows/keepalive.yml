@@ -22,21 +22,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
-      - name: Ping the store every 4 minutes (Cairo daytime only)
+      - name: Ping the store every 4 minutes, around the clock
         run: |
           END=$((SECONDS + 20700))
           while [ $SECONDS -lt $END ]; do
-            # Render's free plan gives the whole workspace 750 instance-hours a month,
-            # shared by every free service. One service awake 24/7 eats ~730 of them,
-            # so we keep the store awake from 06:00 to 02:00 Cairo time (~610-620 h a
-            # month) and let it sleep for the four quiet hours of the night.
-            H=$(TZ=Africa/Cairo date +%H)
-            H=$((10#$H))
-            if [ "$H" -ge 6 ] || [ "$H" -lt 2 ]; then
-              # /healthz only, on purpose: it answers without touching the database,
-              # so the free Neon quota is spent on real visitors instead of on pings.
-              curl -fsS --max-time 90 -o /dev/null https://bright-store.onrender.com/healthz || true
-            fi
+            # /healthz only, on purpose: it answers without touching the database,
+            # so the free Neon quota is spent on real visitors instead of on pings.
+            #
+            # This runs 24/7 by the owner's decision. Render gives the whole workspace
+            # 750 free instance-hours a month and a service awake 24/7 uses 744 of them
+            # in a 31-day month, so there is no reserve: adding any second free service
+            # to this workspace would suspend both. A weekly usage check watches for it.
+            curl -fsS --max-time 90 -o /dev/null https://bright-store.onrender.com/healthz || true
             sleep 240
           done
       - name: Hand over to the next run
