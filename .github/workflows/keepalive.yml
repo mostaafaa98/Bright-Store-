@@ -25,16 +25,10 @@ jobs:
       - name: Ping the store every 4 minutes
         run: |
           END=$((SECONDS + 20700))
-          i=0
           while [ $SECONDS -lt $END ]; do
-            i=$((i + 1))
-            # healthz keeps the web service awake; every 3rd ping also reads the
-            # catalogue so the database connection stays warm too.
-            if [ $((i % 3)) -eq 0 ]; then
-              curl -fsS --max-time 90 -o /dev/null https://bright-store.onrender.com/api/products || true
-            else
-              curl -fsS --max-time 90 -o /dev/null https://bright-store.onrender.com/healthz || true
-            fi
+            # /healthz only, on purpose: it answers without touching the database,
+            # so the free Neon quota is spent on real visitors instead of on pings.
+            curl -fsS --max-time 90 -o /dev/null https://bright-store.onrender.com/healthz || true
             sleep 240
           done
       - name: Hand over to the next run
