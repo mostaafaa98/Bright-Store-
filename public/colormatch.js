@@ -78,13 +78,36 @@
   }
   function match(lab, n) {
     var cat = catalog().list, scored = cat.filter(function (e) { return !e.c.oos; }).map(function (e) { return { e: e, d: de00(lab, e.lab) }; }).sort(function (a, b) { return a.d - b.d; });
-    var groups = [], idx = {};
+    var groups = [], idx = {}, seenRow = {}, covered = {};
+    function add(s) {
+      var code = String(s.e.c.code).toUpperCase(), g = idx[code], key = code + ':' + s.e.c.id;
+      if (g) { if (!seenRow[key]) { seenRow[key] = 1; g.rows.push(s.e); } return false; }
+      if (groups.length >= n) return false;
+      idx[code] = { code: s.e.c.code, hex: s.e.c.hex, d: s.d, rows: [s.e] };
+      seenRow[key] = 1;
+      groups.push(idx[code]);
+      s.e.ps.forEach(function (p) { covered[p.id] = 1; });
+      return true;
+    }
+    // 1. the closest colour codes across the whole catalogue
+    scored.forEach(add);
+    // 2. no product left out: every product with colours also gets its own closest match,
+    //    so a small line (acrylic, sewing, ...) is not buried under the big cotton lines
+    var best = {};
     scored.forEach(function (s) {
-      var code = String(s.e.c.code).toUpperCase(), g = idx[code];
-      if (g) { g.rows.push(s.e); return; }
-      if (groups.length >= n) return;
-      g = idx[code] = { code: s.e.c.code, hex: s.e.c.hex, d: s.d, rows: [s.e] }; groups.push(g);
+      s.e.ps.forEach(function (p) { if (!covered[p.id] && !best[p.id]) best[p.id] = s; });
     });
+    Object.keys(best).forEach(function (pid) {
+      var s = best[pid];
+      if (s.d > 40) return;
+      var code = String(s.e.c.code).toUpperCase(), g = idx[code], key = code + ':' + s.e.c.id;
+      if (g) { if (!seenRow[key]) { seenRow[key] = 1; g.rows.push(s.e); } return; }
+      idx[code] = { code: s.e.c.code, hex: s.e.c.hex, d: s.d, rows: [s.e] };
+      seenRow[key] = 1;
+      groups.push(idx[code]);
+      s.e.ps.forEach(function (p) { covered[p.id] = 1; });
+    });
+    groups.sort(function (a, b) { return a.d - b.d; });
     return groups;
   }
 
@@ -113,7 +136,7 @@
     if (!gs.length) { r.innerHTML = '<p class="cm-t">' + T.none + '</p>'; return; }
     r.innerHTML = '<div class="cm-t">' + T.res + '</div>' + gs.map(function (g) {
       var pct = Math.max(0, Math.round(100 - g.d * 2.2)), cards = [], seen = {};
-      g.rows.forEach(function (e) { e.ps.forEach(function (p) { var k = p.id + ':' + e.c.id; if (seen[k]) return; seen[k] = 1; cards.push(window.BRcard({ pid: p.id, cid: e.c.id, code: e.c.code, product: p.name, unit: p.unit, ok: !e.c.oos })); }); });
+      g.rows.forEach(function (e) { e.ps.forEach(function (p) { var k = p.id + ':' + e.c.id; if (seen[k]) return; seen[k] = 1; cards.push(window.BRcard({ pid: p.id, cid: e.c.id, code: e.c.code, product: p.name, unit: p.unit, ok: !e.c.oos, hex: g.hex, noimg: !e.c.t })); }); });
       return '<div class="cm-g"><div class="cm-gh"><span class="cm-sw" style="background:' + rgb2hex(c.rgb) + '"></span><span class="cm-arrow">→</span><span class="cm-sw" style="background:' + esc(g.hex) + '"></span><b>' + esc(g.code) + '</b><em>' + pct + '% ' + T.pct + '</em></div><div class="ai-i">' + cards.join('') + '</div></div>';
     }).join('');
   }

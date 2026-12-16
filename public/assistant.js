@@ -30,7 +30,10 @@
     inp2.value = n; b.textContent = T.added; b.classList.add('done'); setTimeout(function () { b.textContent = T.add; b.classList.remove('done'); }, 1800);
   });
   function card(it) {
-    return '<div class="ai-c"><img src="/api/color-img/' + it.cid + '?t=1" alt="' + esc(it.code) + '" loading="lazy"><div class="ai-ct"><b>' + esc(it.code) + '</b><span>' + esc(it.product) + '</span><em class="' + (it.ok ? 'ok' : 'no') + '">' + (it.ok ? T.ok : T.no) + '</em></div>' +
+    var imgAttr = ' onerror="this.removeAttribute(\'src\');this.classList.add(\'miss\')"';
+    var thumb = it.noimg ? '<div class="ai-ph" style="background:' + esc(it.hex || '#efe9db') + '"><span>' + esc(it.code) + '</span></div>'
+      : '<img src="/api/color-img/' + it.cid + '?t=1" alt="' + esc(it.code) + '" loading="lazy"' + (it.hex ? ' style="background:' + esc(it.hex) + '"' : '') + imgAttr + '>';
+    return '<div class="ai-c">' + thumb + '<div class="ai-ct"><b>' + esc(it.code) + '</b><span>' + esc(it.product) + '</span><em class="' + (it.ok ? 'ok' : 'no') + '">' + (it.ok ? T.ok : T.no) + '</em></div>' +
       (it.ok ? '<div class="ai-q"><label>' + T.qty + ' (' + esc(it.unit) + ')</label><div><input type="number" inputmode="numeric" min="1" value="1" aria-label="' + T.qty + '"><button type="button" data-add="' + it.pid + ':' + it.cid + '">' + T.add + '</button></div><button type="button" class="pl-add" data-pal="' + it.pid + ':' + it.cid + '">' + (window.BRico || '') + ' ' + (en ? 'Add to palette' : 'أضف للوحة') + '</button></div>' : '<div class="ai-q"><button type="button" class="pl-add miss" data-miss="' + it.pid + ':' + it.cid + '">' + (en ? 'Alternatives / notify me' : 'بدائل / ابلغني لما يرجع') + '</button></div>') + '</div>';
   }
   window.BRcard = card;
