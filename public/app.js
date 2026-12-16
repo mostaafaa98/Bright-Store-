@@ -100,7 +100,9 @@
     chat: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>',
     money: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
-    alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>'
+    alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',
+    share: '<path d="M12 15V4"/><path d="m8 8 4-4 4 4"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/>',
+    link: '<path d="M9.5 14.5 14.5 9.5"/><path d="M11 7.5 13 5.5a4 4 0 0 1 5.6 5.6l-2 2"/><path d="M13 16.5 11 18.5a4 4 0 0 1-5.6-5.6l2-2"/>'
   };
   function ic(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>'; }
   function num(c) { return (c / 100).toLocaleString('ar-EG'); }
@@ -140,9 +142,17 @@
     for (var i = 0; i < cs.length && out.length < 12; i += st) out.push(cs[i]);
     return out;
   }
+  function specChips(p, big) {
+    var w = String(p.spec_weight || '').trim(), l = String(p.spec_length || '').trim(), c = String(p.spec_count || '').trim();
+    function one(lbl, val) { return '<span class="spec-c' + (val ? '' : ' na') + '"><small>' + lbl + '</small><b>' + (val ? esc(val) : 'غير محدد') + '</b></span>'; }
+    return '<div class="spec-row' + (big ? ' big' : '') + '">' + one('الوزن', w) + one('الطول', l) + (big && c ? one('العدد', c) : '') + '</div>';
+  }
   function card(p) {
-    var sp = [p.spec_weight, p.spec_length].filter(Boolean).join(' • '), cc = cardCols(p), rep = cc.length ? cc[Math.floor(cc.length / 2)] : null;
-    return '<article class="card" tabindex="0" data-act="open" data-id="' + p.id + '"><div class="img' + (rep ? ' col' : '') + '" style="' + (rep ? bg(rep.img) : bg(p.images[0])) + '"' + (rep ? ' data-base="' + esc(rep.img) + '" data-cyc="' + cc.map(function (c) { return c.img; }).join(' ') + '"' : '') + ' role="img" aria-label="' + esc(p.name) + '">' + (p.has_colors ? '<span class="bd">' + avail(p) + ' لون</span>' : '') + '</div><div class="cb"><div class="cat">' + esc(p.category) + (p.has_colors ? ' — ' + avail(p) + ' لون' : '') + '</div><h3>' + esc(p.name) + '</h3><div class="sp">' + esc(sp) + '</div><div class="pr"><b>' + egp(p.p_retail) + '</b><span>/ ' + esc(p.unit) + '</span></div>' + ladder(p) + '<span class="cta">' + (p.has_colors ? 'اختر اللون والكمية' : 'اختر الكمية') + '</span></div></article>';
+    var cc = cardCols(p), rep = cc.length ? cc[Math.floor(cc.length / 2)] : null;
+    return '<article class="card" tabindex="0" data-act="open" data-id="' + p.id + '">' +
+      '<div class="img' + (rep ? ' col' : '') + '" style="' + (rep ? bg(rep.img) : bg(p.images[0])) + '"' + (rep ? ' data-base="' + esc(rep.img) + '" data-cyc="' + cc.map(function (c) { return c.img; }).join(' ') + '"' : '') + ' role="img" aria-label="' + esc(p.name) + '">' + (p.has_colors ? '<span class="bd">' + avail(p) + ' لون</span>' : '') + '</div>' +
+      '<div class="cb"><span class="cat">' + esc(p.category) + '</span><h3>' + esc(p.name) + '</h3>' + specChips(p) +
+      '<div class="pr"><b>' + egp(p.p_retail) + '</b><span>/ ' + esc(p.unit) + '</span></div></div></article>';
   }
   function shop() {
     var q = $('#q').value.trim().toLowerCase(), cats = [], count = {}, cimg = {};
@@ -188,17 +198,57 @@
   document.addEventListener('mouseleave', cycStop);
   document.addEventListener('touchstart', function (e) { var c = e.target.closest && e.target.closest('.card'); if (c) cycStart(c); }, { passive: true });
   ['touchend', 'touchcancel', 'scroll'].forEach(function (ev) { document.addEventListener(ev, function () { setTimeout(cycStop, ev === 'touchend' ? 1200 : 0); }, { passive: true }); });
-  function openProduct(id) {
-    var p = prod(id); if (!p) return; M = { p: p, sel: {}, q: '' };
+  function openProduct(id) { if (prod(id)) location.hash = '#/p/' + id; }
+  function productPage(id) {
+    var p = prod(id); if (!p) { location.hash = '#/'; return; }
+    M = { p: p, sel: {}, q: '' };
     Object.keys(S.cart).forEach(function (k) { var a = k.split(':'); if (Number(a[0]) === p.id) M.sel[a[1]] = S.cart[k]; });
-    var el = $('#modal'); el.classList.remove('out'); el.hidden = false; document.documentElement.classList.add('lock');
-    if (!(history.state && history.state.sheet)) history.pushState({ sheet: 1 }, '');
+    document.title = p.name + ' — برايت للخيوط';
     var specs = SPECS.filter(function (s) { return p[s[0]]; }).map(function (s) { return '<tr><td>' + s[1] + '</td><td>' + esc(p[s[0]]) + '</td></tr>'; }).join('');
-    el.innerHTML = '<div class="sheet"><div class="sh-head"><div><div class="mut">' + esc(p.category) + '</div><h2 style="margin:0">' + esc(p.name) + '</h2><div class="mut" dir="ltr" style="text-align:right">' + esc(p.name_en) + '</div></div><button class="g sm" data-act="close" aria-label="إغلاق">✕</button></div>' +
-      '<div class="sh-body"><div><div class="img zoomable" id="gm" data-act="zoomimg" title="تكبير" style="' + bg(heroImg(p)) + ';border:1px solid var(--line);border-radius:12px"></div>' + (!p.has_colors && p.images.length > 1 ? '<div class="gal">' + p.images.map(function (u, i) { return '<div class="th' + (i ? '' : ' on') + '" data-act="gal" data-i="' + i + '" style="' + bg(u) + '"></div>'; }).join('') + '</div>' : '') + '</div>' +
-      '<div><ul class="dl">' + String(p.description || '').split(/\n/).map(function (l) { return l.replace(/^\s*•\s*/, '').trim(); }).filter(Boolean).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul><div id="tt"></div>' + (specs ? '<table class="spec">' + specs + '</table>' : '') +
-      (p.has_colors ? (p.color_ids.length ? '<label for="cq">اختر الألوان (اضغط على اللون لتكبير الصورة وإضافته)</label><input id="cq" placeholder="ابحث باسم اللون أو رقمه…"><div class="sw" id="sw" style="margin-top:8px"></div>' : '<p class="err">لا توجد ألوان متاحة لهذا المنتج حالياً.</p>') : '') + '</div></div><div id="px"></div><div id="ms"></div></div>';
+    var desc = String(p.description || '').split(/\n/).map(function (l) { return l.replace(/^\s*•\s*/, '').trim(); }).filter(Boolean);
+    var html = [];
+    html.push('<div class="pp">');
+    html.push('<nav class="crumbs" aria-label="مسار"><a href="#/">الرئيسية</a><span>/</span><a href="#/">' + esc(p.category) + '</a><span>/</span><b>' + esc(p.name) + '</b></nav>');
+    html.push('<header class="pp-head"><div class="pp-h1"><span class="eyebrow">' + esc(p.category) + '</span><h1>' + esc(p.name) + '</h1>' +
+      (p.name_en ? '<p class="pp-en" dir="ltr">' + esc(p.name_en) + '</p>' : '') + specChips(p, true) +
+      '<div class="pp-price"><b>' + egp(p.p_retail) + '</b><span>/ ' + esc(p.unit) + '</span>' +
+      (same(p) ? '<small>سعر موحد</small>' : '<small>نصف جملة ' + egp(p.p_half) + ' · جملة ' + egp(p.p_whole) + '</small>') + '</div>' +
+      '<div class="pp-sel" id="ppsel" hidden></div></div>' +
+      shareMenu(p) + '</header>');
+    html.push('<div class="pp-grid"><div class="pp-media"><div class="img zoomable" id="gm" data-act="zoomimg" title="تكبير" style="' + bg(heroImg(p)) + '"></div>' +
+      (!p.has_colors && p.images.length > 1 ? '<div class="gal">' + p.images.map(function (u, i) { return '<div class="th' + (i ? '' : ' on') + '" data-act="gal" data-i="' + i + '" style="' + bg(u) + '"></div>'; }).join('') + '</div>' : '') + '</div>');
+    html.push('<div class="pp-buy"><div class="pp-sec"><h2>الأسعار</h2><div id="tt"></div></div>' +
+      (p.has_colors ? (p.color_ids.length ? '<div class="pp-sec"><h2>الألوان المتاحة</h2><input id="cq" placeholder="ابحث باسم اللون أو رقمه…"><div class="sw" id="sw" style="margin-top:8px"></div></div>' : '<p class="err">لا توجد ألوان متاحة لهذا المنتج حالياً.</p>') : '') +
+      '<div id="ms"></div></div></div>');
+    html.push('<section class="pp-desc">' + (desc.length ? '<div><h2>تفاصيل المنتج</h2><ul class="dl">' + desc.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></div>' : '') +
+      (specs ? '<div><h2>المواصفات</h2><table class="spec">' + specs + '</table></div>' : '') + '</section>');
+    html.push('<div id="px"></div></div>');
+    app.innerHTML = html.join('');
     mColors(); mSel(); sheetExtras(p);
+  }
+  function shareMenu(p) {
+    var url = shareUrl(p), txt = p.name + ' — برايت للخيوط';
+    return '<div class="share-wrap"><button type="button" class="share-btn" data-act="share" aria-haspopup="menu" aria-expanded="false">' + ic('share') + '<span>مشاركة</span></button>' +
+      '<div class="share-menu" id="shmenu" hidden role="menu">' +
+      (navigator.share ? '<button type="button" role="menuitem" data-act="shnative">' + ic('share') + '<span>مشاركة…</span></button>' : '') +
+      '<a role="menuitem" href="https://wa.me/?text=' + encodeURIComponent(txt + '\n' + url) + '" target="_blank" rel="noopener">' + SI.wa + '<span>واتساب</span></a>' +
+      '<button type="button" role="menuitem" data-act="shcopy">' + ic('link') + '<span>نسخ اللينك</span></button></div></div>';
+  }
+  function toggleShare() {
+    var m = $('#shmenu'), b = document.querySelector('.share-btn'); if (!m) return;
+    m.hidden = !m.hidden; if (b) b.setAttribute('aria-expanded', m.hidden ? 'false' : 'true');
+  }
+  function closeShare() { var m = $('#shmenu'), b = document.querySelector('.share-btn'); if (m && !m.hidden) { m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); } }
+  function nativeShare(p) {
+    if (!p || !navigator.share) return;
+    navigator.share({ title: p.name, text: p.name + ' — برايت للخيوط', url: shareUrl(p) }).catch(function () { });
+    closeShare();
+  }
+  function copyShare(p) {
+    if (!p) return;
+    var url = shareUrl(p);
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('تم نسخ لينك المنتج'); }, function () { toast(url); });
+    closeShare();
   }
   function shareUrl(p) { return location.origin + '/#/p/' + p.id; }
   function lenOf(p) { var m = /(\d+(?:\.\d+)?)\s*(?:متر|م|m)/.exec(String(p.spec_length || '')); return m ? Number(m[1]) : 0; }
@@ -219,18 +269,11 @@
   }
   function sheetExtras(p) {
     var box = $('#px'); if (!box) return;
-    var u = shareUrl(p), msg = p.name + ' — برايت للخيوط\n' + u, len = lenOf(p), h = '';
-    h += '<div class="px-row"><b>شارك المنتج</b><div class="px-btns">' +
-      '<a class="btn g sm" href="https://wa.me/?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener">واتساب</a>' +
-      '<button type="button" class="btn g sm" data-act="sharecopy">نسخ اللينك</button></div></div>';
+    var len = lenOf(p), h = '';
     if (len && p.unit !== 'كيلو') {
       h += '<div class="px-row"><b>أحتاج كام ' + esc(p.unit) + '؟</b><div class="mut" style="margin:4px 0 8px">اكتب عدد الأمتار اللي الباترون طالبها، و' + esc(p.unit) + ' فيها ' + len + ' متر.</div>' +
         '<div class="row"><input id="calm" type="number" min="1" inputmode="numeric" placeholder="عدد الأمتار"><button type="button" class="btn g" data-act="calcgo">احسب</button></div><div id="calr" class="mut" style="margin-top:6px"></div></div>';
     }
-    var rel = pxRel(p);
-    if (rel.length) h += '<div class="px-row"><b>يكمل معاه</b><div class="px-rel">' + rel.map(function (x) {
-      return '<button type="button" class="px-rel-c" data-act="open" data-id="' + x.id + '"><span class="th2" style="' + bg(x.images[0]) + '"></span><span class="px-rel-n">' + esc(x.name) + '</span><b>' + egp(x.p_retail) + '</b></button>';
-    }).join('') + '</div></div>';
     h += '<div class="px-row"><b>شغل عملاءنا</b><div id="pg" class="px-gal"><span class="mut">…</span></div><button type="button" class="btn g sm" style="margin-top:8px" data-act="projopen">شارك صورة شغلك</button><div id="pj" hidden></div></div>';
     box.innerHTML = h;
     api('/projects?product=' + p.id).then(function (rows) {
@@ -254,6 +297,8 @@
     if (p.has_colors) lines = keys.map(function (k) { var c = color(k); return '<div class="it"><span><i class="dotc" style="' + esc(cbg(c)) + '"></i> ' + esc(cl(c)) + '</span>' + step('m', k, M.sel[k]) + '</div>'; }).join('');
     else lines = '<div class="it"><span>الكمية (' + esc(p.unit) + ')</span>' + step('m', '0', M.sel['0'] || 0) + '</div>';
     var u = unitPrice(p, q), n = nudge({ p: p, q: q });
+    var selNames = keys.map(function (k) { var c = color(k); return c ? cl(c) : ''; }).filter(Boolean);
+    var pe = $('#ppsel'); if (pe) { if (selNames.length) { pe.hidden = false; pe.innerHTML = '<small>اللون المختار</small><b>' + esc(selNames.join(' · ')) + '</b>'; } else { pe.hidden = true; pe.innerHTML = ''; } }
     $('#tt').innerHTML = tiersTable(p, q);
     $('#ms').innerHTML = '<div style="padding:0 18px">' + lines + (n && q ? '<div class="nudge">' + esc(n) + '</div>' : '') + '</div><div class="sbar"><div class="tot" style="padding:0 0 8px"><span>' + q + ' ' + esc(p.unit) + ' × ' + egp(u) + '</span><span>' + egp(u * q) + '</span></div><button class="blk lg" data-act="addcart"' + (q ? '' : ' disabled') + '>' + (q ? 'أضف إلى السلة' : (p.has_colors ? 'اختر لوناً وكمية' : 'حدّد الكمية')) + '</button></div>';
   }
@@ -485,7 +530,13 @@
     var st = S.A.pst || 'pending';
     api('/admin/projects?status=' + st).then(function (rows) {
       var tabs = { pending: 'بانتظار المراجعة', approved: 'منشورة', rejected: 'مرفوضة' };
-      b.innerHTML = '<div class="panel"><h3>صور العملاء</h3><div class="row">' + Object.keys(tabs).map(function (k) {
+      b.innerHTML = '<form class="panel" id="pjf"><h3>أضف صورة من عندك</h3><p class="mut" style="margin:0 0 10px">الصورة بتظهر في صفحة المنتج فوراً.</p>' +
+        '<div class="row"><div><label>المنتج (اختياري)</label><select name="product"><option value="">كل المنتجات / بدون منتج</option>' + (S.products || []).map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '</option>'; }).join('') + '</select></div>' +
+        '<div><label>الاسم اللي يظهر</label><input name="name" maxlength="60" value="' + esc((S.cfg && S.cfg.shop) || 'برايت') + '"></div></div>' +
+        '<label>تعليق قصير (اختياري)</label><input name="caption" maxlength="200">' +
+        '<label>الصورة</label><input type="file" name="file" accept="image/*" required>' +
+        '<button type="submit" style="margin-top:10px">نشر الصورة</button><p id="pjm" class="mut"></p></form>' +
+        '<div class="panel"><h3>صور العملاء</h3><div class="row">' + Object.keys(tabs).map(function (k) {
         return '<button type="button" class="g sm" data-act="pst" data-v="' + k + '"' + (k === st ? ' style="background:var(--brand);color:#fff"' : '') + '>' + tabs[k] + '</button>';
       }).join('') + '</div><p class="mut">الصور بتظهر للعملاء بعد الموافقة بس، وبتظهر باسم العميل الأول.</p></div>' +
         (rows.length ? rows.map(function (r) {
@@ -545,8 +596,11 @@
   function route() {
     var r = location.hash.replace('#/', '').split('?')[0], pdeep = /^p\/(\d+)$/.exec(r);
     $('#modal').hidden = true; document.documentElement.classList.remove('lock'); closing = 0; app.className = r === 'admin' ? 'wide' : ''; document.documentElement.classList.toggle('adm-on', r === 'admin');
-    ({ '': shop, cart: cart, login: function () { login(false); }, register: function () { login(true); }, orders: orders, admin: adminView }[r] || shop)();
-    if (pdeep) openProduct(Number(pdeep[1]));
+    if (pdeep) { productPage(Number(pdeep[1])); }
+    else {
+      document.title = 'برايت للخيوط — متجر الجملة والقطاعي';
+      ({ '': shop, cart: cart, login: function () { login(false); }, register: function () { login(true); }, orders: orders, admin: adminView }[r] || shop)();
+    }
     window.scrollTo(0, SCR[r] || 0); cartbar();
   }
   function img(file, max, cb) {
@@ -612,6 +666,9 @@
     var t = e.target.closest('[data-act]'); if (!t || t.tagName === 'INPUT') return;
     var a = t.dataset.act, id = t.dataset.id, k = t.dataset.k;
     if (a === 'logout') logout();
+    else if (a === 'share') { toggleShare(); }
+    else if (a === 'shnative') { nativeShare(M && M.p); }
+    else if (a === 'shcopy') { copyShare(M && M.p); }
     else if (a === 'sharecopy') { var su = shareUrl(M.p); (navigator.clipboard ? navigator.clipboard.writeText(su) : Promise.reject()).then(function () { toast('تم نسخ لينك المنتج'); }, function () { toast(su); }); }
     else if (a === 'calcgo') {
       var lp = lenOf(M.p), mv = Number(($('#calm') || {}).value), need = mv > 0 && lp ? Math.max(1, Math.ceil(mv / lp)) : 0;
@@ -738,11 +795,22 @@
     else if (fm.id === 'sf') { d.instapay_qr = S.qr || ''; api('/admin/settings', { method: 'PUT', body: d }).then(function () { toast('تم الحفظ ✓'); return api('/config').then(function (c) { S.cfg = c; }); }).then(again).catch(bad); }
     else if (fm.id === 'zf') api('/admin/zones', { method: 'PUT', body: { zones: Array.prototype.map.call(fm.querySelectorAll('[data-zone]'), function (i) { return { name: i.dataset.zone, fee: i.value, active: fm.querySelector('[data-zon="' + i.dataset.zone + '"]').checked }; }) } }).then(function () { toast('تم حفظ الشحن ✓'); return api('/config').then(function (c) { S.cfg = c; }); }).then(again).catch(function (x) { toast(x.message); again(); });
     else if (fm.id === 'uf') api('/admin/users', { method: 'POST', body: { name: d.name, email: d.email, password: d.password, perms: Object.keys(PERM_L).filter(function (k) { return d['perm_' + k]; }) } }).then(function () { toast('تم إنشاء الحساب ✓'); aUsers($('#abody')); }).catch(bad);
+    else if (fm.id === 'pjf') {
+      var pf = d.file, pmsg = $('#pjm');
+      if (!pf || !pf.size) { if (pmsg) { pmsg.className = 'err'; pmsg.textContent = 'اختار صورة'; } again(); return; }
+      if (pmsg) { pmsg.className = 'mut'; pmsg.textContent = 'بنرفع الصورة…'; }
+      img(pf, 1200, function (dataUrl) {
+        api('/admin/projects', { method: 'POST', body: { data: dataUrl, name: d.name, caption: d.caption, product: d.product ? Number(d.product) : null } })
+          .then(function () { toast('تم نشر الصورة ✓'); S.A.pst = 'approved'; aProjects($('#abody')); })
+          .catch(function (x) { if (pmsg) { pmsg.className = 'err'; pmsg.textContent = x.message || 'حصل خطأ'; } again(); });
+      });
+    }
     else if (fm.id === 'of') { S.A.f = d; aOrders($('#abody')); }
     else if (fm.id === 'rf') { S.A.rep = d; aReports($('#abody')); }
   });
   $('#q').addEventListener('input', function () { if (location.hash && location.hash !== '#/') location.hash = '#/'; else shop(); });
   $('#modal').addEventListener('click', function (e) { if (e.target.id === 'modal') closeModal(); });
+  document.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('.share-wrap')) closeShare(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.act === 'open') openProduct(e.target.dataset.id); if (e.key === 'Escape') closeModal(); });
   window.addEventListener('hashchange', function () { tabOn(); app.classList.remove('pg'); void app.offsetWidth; app.classList.add('pg'); });
   window.addEventListener('hashchange', route);

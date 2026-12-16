@@ -210,6 +210,17 @@ app.post('/api/projects', projLimiter, wrap((req, res) => {
   notify('🖼 صورة شغل جديدة بانتظار المراجعة\nالاسم: ' + name + '\nالهاتف: ' + phone + (caption ? '\nالتعليق: ' + caption : '') + '\nراجعها من لوحة التحكم').catch(() => {});
   res.json({ ok: true, id });
 }));
+app.post('/api/admin/projects', auth, can('products'), wrap((req, res) => {
+  const b = req.body || {}, name = str(b.name, 60) || req.user.name || 'برايت', caption = str(b.caption, 200);
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data || ''));
+  if (!m) return fail(res, 400, 'ارفع صورة JPG أو PNG');
+  const buf = Buffer.from(m[2], 'base64');
+  if (!buf.length || buf.length > PROJ_MAX) return fail(res, 413, 'الصورة كبيرة، اختار صورة أصغر');
+  const pid = Number(b.product) || null, cid = Number(b.color) || null;
+  const id = Number(db.prepare("INSERT INTO project_photos(product_id,color_id,name,phone,caption,mime,data,consent,status,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?,?,1,'approved',?,datetime('now'))").run(pid, cid, name, '', caption, m[1], buf, req.user.name).lastInsertRowid);
+  audit(req.user.name, 'project', { id, name: 'صورة #' + id }, 'إضافة صورة عملاء من لوحة التحكم');
+  res.json({ ok: true, id });
+}));
 app.get('/api/admin/projects', auth, can('products'), (req, res) => {
   const st = ['pending', 'approved', 'rejected'].indexOf(req.query.status) > -1 ? req.query.status : 'pending';
   res.json(db.prepare('SELECT id,product_id,color_id,name,phone,caption,status,created_at,reviewed_by,reviewed_at FROM project_photos WHERE status=? ORDER BY id DESC LIMIT 100').all(st));
