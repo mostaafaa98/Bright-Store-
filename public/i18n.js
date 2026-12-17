@@ -6,6 +6,19 @@
   gf.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cormorant+Garamond:wght@500;600;700&family=Amiri:wght@400;700&display=swap';
   document.head.appendChild(gf);
   var D = {
+    'إنستا باي (QR أو رقم)': 'InstaPay (QR or number)',
+    'العدد': 'Count', 'مشاركة': 'Share', 'الأسعار': 'Prices', 'الألوان المتاحة': 'Available colors',
+    'تفاصيل المنتج': 'Product details', 'غير محدد': 'Not set', 'اللون المختار': 'Selected color',
+    'البريد أو اسم المستخدم': 'Email or username', 'الإجمالي': 'Total',
+    'إتمام الطلب': 'Checkout', 'الكمية': 'Quantity',
+    'بيانات التوصيل': 'Delivery details', 'طريقة الدفع': 'Payment method', 'ملاحظات (اختياري)': 'Notes (optional)',
+    'المحافظة': 'Governorate', 'المنطقة / الحي': 'Area', 'العنوان بالتفصيل': 'Full address',
+    'الاسم': 'Name', 'رقم الموبايل': 'Mobile number', 'تأكيد الطلب': 'Confirm order',
+    'سعر الجملة': 'Wholesale price', 'سعر نصف الجملة': 'Half-wholesale price', 'سعر القطاعي': 'Retail price',
+    'أضف إلى السلة': 'Add to cart', 'اختر لوناً وكمية': 'Pick a color and quantity', 'حدّد الكمية': 'Set the quantity',
+    'إزالة المنتج': 'Remove product', 'السلة فارغة': 'Your cart is empty', 'أضف منتجات لتبدأ طلبك.': 'Add products to start an order.',
+    'ابحث باسم اللون أو رقمه…': 'Search by color name or code…',
+    'المبلغ لا يشمل الشحن. تتواصل معك شركة الشحن لتحديده.': 'The total excludes shipping; the shipping company will confirm it.',
     'شارك المنتج': 'Share this product', 'نسخ اللينك': 'Copy link', 'يكمل معاه': 'Goes well with', 'شغل عملاءنا': "Customers' work",
     'شارك صورة شغلك': 'Share a photo of your work', 'لسه مفيش صور منشورة للمنتج ده.': 'No published photos for this product yet.',
     'تم نسخ لينك المنتج': 'Product link copied', 'اختار اللون الأول': 'Pick the color first', 'تمت الإضافة للسلة': 'Added to cart',

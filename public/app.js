@@ -336,7 +336,7 @@
   // ---------- السلة والطلب (بدون حساب) ----------
   function coSummary() {
     var f = $('#co'); if (!f) return; var sub = cartTotal();
-    $('#sum').innerHTML = '<div class="tot"><span>الإجمالي</span><span>' + (abroad() ? esc((S.geo && S.geo.sym) || '') + locNum(localSub(gs)) : egp(sub)) + '</span></div><div class="mut"><span>المبلغ لا يشمل الشحن. تتواصل معك شركة الشحن لتحديده.</span></div>';
+    $('#sum').innerHTML = '<div class="tot"><span>الإجمالي</span><span>' + (abroad() ? esc((S.geo && S.geo.sym) || '') + locNum(localSub(groups())) : egp(sub)) + '</span></div><div class="mut"><span>المبلغ لا يشمل الشحن. تتواصل معك شركة الشحن لتحديده.</span></div>';
   }
   function tierName(g) { return g.q >= S.cfg.wholeMin ? 'سعر الجملة' : g.q >= S.cfg.halfMin ? 'سعر نصف الجملة' : 'سعر القطاعي'; }
   window.BRrefresh = function () { if (M && $('#sw')) mColors(); };
@@ -689,7 +689,7 @@
   function setTheme(t) { document.documentElement.setAttribute('data-theme', t); try { localStorage.setItem('theme', t); } catch (x) {} var m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'dark' ? '#12141b' : '#faf8f5'; }
   document.addEventListener('click', function (e) {
     if (e.target.closest('#theme')) setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-    else if (e.target.closest('#lang')) { try { localStorage.setItem('lang', document.documentElement.lang === 'en' ? 'ar' : 'en'); } catch (x) {} location.reload(); }
+    else if (e.target.closest('#lang')) { try { var nl = document.documentElement.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('lang', nl); document.cookie = 'bg_lang=' + nl + '; path=/; max-age=31536000; SameSite=Lax'; } catch (x) {} location.reload(); }
   });
   // ---------- Events ----------
   document.addEventListener('click', function (e) {

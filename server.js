@@ -53,17 +53,35 @@ const settings = () => Object.fromEntries(db.prepare('SELECT key,value FROM sett
 const CUR_BY_COUNTRY = { US: 'USD', GB: 'GBP', DE: 'EUR', FR: 'EUR', ES: 'EUR', IT: 'EUR', NL: 'EUR', BE: 'EUR', AT: 'EUR', PT: 'EUR', IE: 'EUR', FI: 'EUR', GR: 'EUR', LU: 'EUR', SK: 'EUR', SI: 'EUR', EE: 'EUR', LV: 'EUR', LT: 'EUR', HR: 'EUR', CY: 'EUR', MT: 'EUR', AE: 'AED', SA: 'SAR', KW: 'KWD', QA: 'QAR', BH: 'BHD', OM: 'OMR', JO: 'JOD', LB: 'LBP', MA: 'MAD', DZ: 'DZD', TN: 'TND', LY: 'LYD', SD: 'SDG', TR: 'TRY', IN: 'INR', PK: 'PKR', BD: 'BDT', LK: 'LKR', CN: 'CNY', JP: 'JPY', KR: 'KRW', RU: 'RUB', BR: 'BRL', CA: 'CAD', AU: 'AUD', NZ: 'NZD', ZA: 'ZAR', NG: 'NGN', KE: 'KES', GH: 'GHS', SE: 'SEK', NO: 'NOK', DK: 'DKK', CH: 'CHF', PL: 'PLN', CZ: 'CZK', HU: 'HUF', RO: 'RON', BG: 'BGN', RS: 'RSD', UA: 'UAH', KZ: 'KZT', MY: 'MYR', ID: 'IDR', PH: 'PHP', TH: 'THB', VN: 'VND', SG: 'SGD', HK: 'HKD', IL: 'ILS', IQ: 'IQD', YE: 'YER', SY: 'SYP', PS: 'ILS' };
 const SYM = { USD: '$', EUR: '€', GBP: '£', AED: 'AED ', SAR: 'SAR ', KWD: 'KWD ', QAR: 'QAR ', BHD: 'BHD ', OMR: 'OMR ', JOD: 'JOD ', EGP: 'EGP ', TRY: 'TRY ', INR: '₹', JPY: '¥', CNY: 'CNY ', CAD: 'CA$', AUD: 'A$', NZD: 'NZ$', CHF: 'CHF ', SEK: 'SEK ', NOK: 'NOK ', DKK: 'DKK ', RUB: 'RUB ', BRL: 'R$', ZAR: 'ZAR ', NGN: 'NGN ', KES: 'KES ' };
 const curSym = c => SYM[c] || (c + ' ');
+// Arabic for Egypt and the Arab countries; English everywhere else. A manual choice is kept in a cookie.
+const AR_COUNTRIES = new Set(['EG', 'SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'JO', 'LB', 'IQ', 'MA', 'DZ', 'TN', 'LY', 'SD', 'YE', 'PS', 'SY', 'MR', 'KM', 'DJ', 'SO']);
+function langFor(req) {
+  const ck = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('bg_lang='));
+  const manual = ck ? ck.slice(8).trim() : '';
+  if (manual === 'ar' || manual === 'en') return manual;
+  return AR_COUNTRIES.has(visitorGeo(req).country) ? 'ar' : 'en';
+}
+const withLang = (html, lang) => lang === 'en' ? html.replace('<html lang="ar" dir="rtl">', '<html lang="en" dir="ltr">') : html;
 const geoOf = (country, test) => ({ country, test, eg: country === 'EG', cur: country === 'EG' ? 'EGP' : (CUR_BY_COUNTRY[country] || 'USD') });
-// One day of exchange rates, fetched on the server from a free keyless source and kept in memory.
-let fxCache = { at: 0, rates: null };
-async function fxRates() {
-  if (fxCache.rates && Date.now() - fxCache.at < 24 * 3600 * 1000) return fxCache.rates;
+// Exchange rates from a free keyless source, refreshed once an hour in the background and kept in memory.
+// Visitors never trigger a request per visit: a stale cache starts one refresh and keeps serving the last rates.
+let fxCache = { at: 0, rates: null }, fxBusy = null;
+const FX_TTL = 60 * 60 * 1000;
+async function refreshFx() {
   try {
     const r = await fetch('https://open.er-api.com/v6/latest/EGP', { signal: AbortSignal.timeout(8000) });
     const j = await r.json();
-    if (j && j.result === 'success' && j.rates) { fxCache = { at: Date.now(), rates: j.rates }; return fxCache.rates; }
+    if (j && j.result === 'success' && j.rates) { fxCache = { at: Date.now(), rates: j.rates }; console.log('fx: rates refreshed, USD =', j.rates.USD); return; }
     console.error('fx: bad response', j && j.result);
   } catch (e) { console.error('fx:', e.message); }
+  if (fxCache.rates) console.error('fx: keeping the last rates from', new Date(fxCache.at).toISOString());
+}
+async function fxRates() {
+  const stale = !fxCache.rates || Date.now() - fxCache.at > FX_TTL;
+  if (stale && !fxBusy) {
+    fxBusy = refreshFx().finally(() => { fxBusy = null; });
+    if (!fxCache.rates) await fxBusy;
+  }
   return fxCache.rates;
 }
 // Rounded for display: 2 decimals under 10, 1 decimal under 100, whole numbers above.
@@ -740,7 +758,7 @@ const sendIndex = (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
   const g = visitorGeo(req);
   if (g.test) res.setHeader('Set-Cookie', 'bg_geo=' + g.country + '; Path=/; SameSite=Lax; Max-Age=3600');
-  res.set('Cache-Control', 'no-cache').type('html').send(INDEX.split('__BASE__').join(base).replace('<!--preload-->', preloadTag(homeHero())));
+  res.set('Cache-Control', 'no-cache').type('html').send(withLang(INDEX.split('__BASE__').join(base).replace('<!--preload-->', preloadTag(homeHero())), langFor(req)));
 };
 app.get(['/', '/index.html'], sendIndex);
 const escAttr = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -823,7 +841,7 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
   html = html.replace(/<title>[^<]*<\/title>/, '<title>' + escAttr(p.name + ' — برايت للخيوط · Bright Yarns') + '</title>');
   const g2 = visitorGeo(req);
   if (g2.test) res.setHeader('Set-Cookie', 'bg_geo=' + g2.country + '; Path=/; SameSite=Lax; Max-Age=3600');
-  res.set('Cache-Control', 'no-cache').type('html').send(html);
+  res.set('Cache-Control', 'no-cache').type('html').send(withLang(html, langFor(req)));
 });
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, setHeaders: (res, p) => { if (/\.(jpg|png|webp|woff2|ico)$/i.test(p)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); else res.setHeader('Cache-Control', 'no-cache'); } }));
 app.use('/api', (req, res) => fail(res, 404, 'غير موجود'));
