@@ -668,6 +668,42 @@ const sendIndex = (req, res) => {
   res.set('Cache-Control', 'no-cache').type('html').send(INDEX.split('__BASE__').join(base));
 };
 app.get(['/', '/index.html'], sendIndex);
+const escAttr = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Real URLs for products so WhatsApp and other crawlers see that product's own photo and name.
+app.get(['/p/:id', '/product/:id'], (req, res) => {
+  const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
+  const id = Number(req.params.id);
+  const p = Number.isInteger(id) && id > 0 ? db.prepare('SELECT * FROM products WHERE id=? AND active=1').get(id) : null;
+  if (!p) return res.redirect(302, '/');
+  let img = '';
+  const pi = db.prepare('SELECT id FROM product_images WHERE product_id=? ORDER BY sort,id LIMIT 1').get(p.id);
+  if (pi) img = '/api/img/' + pi.id;
+  else if (p.image_url) img = p.image_url;
+  else {
+    const ci = db.prepare('SELECT id FROM colors WHERE image IS NOT NULL AND id IN (SELECT color_id FROM product_colors WHERE product_id=?) ORDER BY id LIMIT 1').get(p.id);
+    if (ci) img = '/api/color-img/' + ci.id;
+  }
+  if (!img) img = '/img/og.jpg';
+  const spec = [p.spec_weight, p.spec_length, p.spec_count].filter(Boolean).join(' · ');
+  const desc = p.name + (spec ? ' — ' + spec : '');
+  const og = [
+    '<meta name="description" content="' + escAttr(desc) + '">',
+    '<meta property="og:type" content="product">',
+    '<meta property="og:site_name" content="برايت للخيوط · Bright Yarns">',
+    '<meta property="og:title" content="برايت للخيوط · Bright Yarns">',
+    '<meta property="og:description" content="' + escAttr(desc) + '">',
+    '<meta property="og:url" content="' + escAttr(base + '/p/' + p.id) + '">',
+    '<meta property="og:image" content="' + escAttr(base + img) + '">',
+    '<meta property="og:image:alt" content="' + escAttr(p.name) + '">',
+    '<meta property="og:locale" content="ar_EG">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<meta name="twitter:image" content="' + escAttr(base + img) + '">'
+  ].join('\n');
+  let html = INDEX.split('__BASE__').join(base);
+  html = html.replace(/<!--og-->[\s\S]*?<!--\/og-->/, og);
+  html = html.replace(/<title>[^<]*<\/title>/, '<title>' + escAttr(p.name + ' — برايت للخيوط · Bright Yarns') + '</title>');
+  res.set('Cache-Control', 'no-cache').type('html').send(html);
+});
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, setHeaders: (res, p) => { if (/\.(jpg|png|webp)$/i.test(p)) res.setHeader('Cache-Control', 'public, max-age=86400'); else res.setHeader('Cache-Control', 'no-cache'); } }));
 app.use('/api', (req, res) => fail(res, 404, 'غير موجود'));
 app.use((err, req, res, next) => { console.error(err); fail(res, 500, 'خطأ في الخادم'); });

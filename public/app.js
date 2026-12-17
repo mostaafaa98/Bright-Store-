@@ -198,12 +198,13 @@
   document.addEventListener('mouseleave', cycStop);
   document.addEventListener('touchstart', function (e) { var c = e.target.closest && e.target.closest('.card'); if (c) cycStart(c); }, { passive: true });
   ['touchend', 'touchcancel', 'scroll'].forEach(function (ev) { document.addEventListener(ev, function () { setTimeout(cycStop, ev === 'touchend' ? 1200 : 0); }, { passive: true }); });
-  function openProduct(id) { if (prod(id)) location.hash = '#/p/' + id; }
+  function openProduct(id) {
+    if (/^\/(?:p|product)\/\d+\/?$/.test(location.pathname)) { history.pushState({}, '', '/p/' + id); M.p = null; route(); return; } if (prod(id)) location.hash = '#/p/' + id; }
   function productPage(id) {
     var p = prod(id); if (!p) { location.hash = '#/'; return; }
     M = { p: p, sel: {}, q: '' };
     Object.keys(S.cart).forEach(function (k) { var a = k.split(':'); if (Number(a[0]) === p.id) M.sel[a[1]] = S.cart[k]; });
-    document.title = p.name + ' — برايت للخيوط';
+    document.title = p.name + ' — برايت للخيوط · Bright Yarns';
     var specs = SPECS.filter(function (s) { return p[s[0]]; }).map(function (s) { return '<tr><td>' + s[1] + '</td><td>' + esc(p[s[0]]) + '</td></tr>'; }).join('');
     var desc = String(p.description || '').split(/\n/).map(function (l) { return l.replace(/^\s*•\s*/, '').trim(); }).filter(Boolean);
     var html = [];
@@ -250,7 +251,7 @@
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('تم نسخ لينك المنتج'); }, function () { toast(url); });
     closeShare();
   }
-  function shareUrl(p) { return location.origin + '/#/p/' + p.id; }
+  function shareUrl(p) { return location.origin + '/p/' + p.id; }
   function pxRel(p) {
     var rel = S.products.filter(function (x) { return x.id !== p.id && x.category === p.category; });
     if (rel.length < 3) S.products.forEach(function (x) { if (rel.length >= 3 || x.id === p.id || rel.indexOf(x) > -1) return; if ((x.color_ids || []).some(function (c) { return (p.color_ids || []).indexOf(c) > -1; })) rel.push(x); });
@@ -597,10 +598,11 @@
   var SCR = {};
   function route() {
     var r = location.hash.replace('#/', '').split('?')[0], pdeep = /^p\/(\d+)$/.exec(r);
+    if (!location.hash.replace('#', '')) { var pm = /^\/(?:p|product)\/(\d+)\/?$/.exec(location.pathname); if (pm) pdeep = pm; }
     $('#modal').hidden = true; document.documentElement.classList.remove('lock'); closing = 0; app.className = r === 'admin' ? 'wide' : ''; document.documentElement.classList.toggle('adm-on', r === 'admin');
     if (pdeep) { productPage(Number(pdeep[1])); }
     else {
-      document.title = 'برايت للخيوط — متجر الجملة والقطاعي';
+      document.title = 'برايت للخيوط · Bright Yarns';
       ({ '': shop, cart: cart, login: function () { login(false); }, register: function () { login(true); }, orders: orders, admin: adminView }[r] || shop)();
     }
     window.scrollTo(0, SCR[r] || 0); cartbar();
@@ -826,7 +828,7 @@
   }
   app.innerHTML = '<div class="grid">' + new Array(8).join('<div class="sk"></div>') + '</div>';
   Promise.all([
-    api('/config').then(function (c) { S.cfg = c; $('#shopname').textContent = c.shop; document.title = c.shop + ' — متجر الجملة والقطاعي'; footer(); if (c.whatsapp) { var w = $('#wa'); w.href = 'https://wa.me/' + c.whatsapp; w.innerHTML = SI.wa; w.hidden = false; } }),
+    api('/config').then(function (c) { S.cfg = c; $('#shopname').textContent = c.shop; document.title = c.shop + ' · Bright Yarns'; footer(); if (c.whatsapp) { var w = $('#wa'); w.href = 'https://wa.me/' + c.whatsapp; w.innerHTML = SI.wa; w.hidden = false; } }),
     api('/products').then(function (p) { S.products = p; window.BR = { products: p }; }), api('/colors').then(function (c) { S.colors = c; }),
     S.token ? api('/me').then(function (r) { S.user = r.user; }).catch(function () {}) : 0
   ]).then(function () { nav(); route(); }).catch(function (e) { app.textContent = 'تعذر تحميل المتجر: ' + e.message; });
