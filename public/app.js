@@ -371,11 +371,12 @@
     if (fd) { var f2 = $('#co'); if (f2) { Object.keys(fd).forEach(function (n) { var el = f2.elements[n]; if (!el || fd[n] == null || fd[n] === '') return; if (el.length && el[0] && el[0].type === 'radio') { for (var i = 0; i < el.length; i++) el[i].checked = el[i].value === fd[n]; } else el.value = fd[n]; }); coSummary(); } window.scrollTo(0, sy); }
   }
   function payBox(o, token) {
-    if (o.payment_method === 'cod') return '<p>الدفع عند الاستلام: <b>' + egp(o.total_cents) + '</b></p>';
-    if (o.payment_status === 'paid') return '<p class="ok"><b>تم تأكيد الدفع.</b></p>';
-    var w = S.cfg.wallet, i = S.cfg.instapay, h = '<div class="panel" style="background:var(--mist);border-style:dashed"><b>حوّل مبلغ ' + egp(o.total_cents) + ' ثم أرسل رقم العملية</b>';
-    if (o.payment_method === 'wallet') h += '<p>رقم المحفظة: <span class="big">' + esc(w.number) + '</span> <button class="g sm" data-act="copy" data-v="' + esc(w.number) + '">نسخ</button><br><span class="mut">' + esc(w.name) + '</span></p>';
-    else h += (i.qr ? '<p><img class="qr" alt="QR إنستا باي" src="' + esc(i.qr) + '"></p>' : '') + (i.number ? '<p>رقم إنستا باي: <span class="big">' + esc(i.number) + '</span> <button class="g sm" data-act="copy" data-v="' + esc(i.number) + '">نسخ</button></p>' : '') + (i.handle ? '<p>العنوان: <b>' + esc(i.handle) + '</b></p>' : '') + (w.name ? '<p class="mut">باسم: ' + esc(w.name) + '</p>' : '') + (i.link ? '<p><a class="btn" target="_blank" rel="noopener" href="' + esc(i.link) + '">الدفع عبر رابط إنستا باي</a></p>' : '');
+    var EN = document.documentElement.lang === 'en';
+    if (o.payment_method === 'cod') return '<p>' + (EN ? 'Cash on delivery: ' : 'الدفع عند الاستلام: ') + '<b>' + egp(o.total_cents) + '</b></p>';
+    if (o.payment_status === 'paid') return '<p class="ok"><b>' + (EN ? 'Payment confirmed.' : 'تم تأكيد الدفع.') + '</b></p>';
+    var w = S.cfg.wallet, i = S.cfg.instapay, h = '<div class="panel" style="background:var(--mist);border-style:dashed"><b>' + (EN ? 'Transfer ' : 'حوّل مبلغ ') + egp(o.total_cents) + (EN ? ' then send us the transaction reference' : ' ثم أرسل رقم العملية') + '</b>';
+    if (o.payment_method === 'wallet') h += '<p>' + (EN ? 'Wallet number: ' : 'رقم المحفظة: ') + '<span class="big">' + esc(w.number) + '</span> <button class="g sm" data-act="copy" data-v="' + esc(w.number) + '">' + (EN ? 'Copy' : 'نسخ') + '</button><br><span class="mut">' + esc(w.name) + '</span></p>';
+    else h += (i.qr ? '<p><img class="qr" alt="QR إنستا باي" src="' + esc(i.qr) + '"></p>' : '') + (i.number ? '<p>' + (EN ? 'InstaPay number: ' : 'رقم إنستا باي: ') + '<span class="big">' + esc(i.number) + '</span> <button class="g sm" data-act="copy" data-v="' + esc(i.number) + '">' + (EN ? 'Copy' : 'نسخ') + '</button></p>' : '') + (i.handle ? '<p>العنوان: <b>' + esc(i.handle) + '</b></p>' : '') + (w.name ? '<p class="mut">باسم: ' + esc(w.name) + '</p>' : '') + (i.link ? '<p><a class="btn" target="_blank" rel="noopener" href="' + esc(i.link) + '">الدفع عبر رابط إنستا باي</a></p>' : '');
     if (o.payment_status === 'review') h += '<p class="ok">استلمنا بيانات التحويل (' + esc(o.payment_ref) + ') وهي قيد المراجعة.</p>';
     return h + '<form data-proof="' + o.id + '" data-token="' + esc(token || '') + '" class="row"><input name="ref" placeholder="رقم العملية أو الرقم المحوَّل منه" required aria-label="رقم العملية"><button>تأكيد التحويل</button></form><p id="m' + o.id + '" class="mut"></p></div>';
   }
@@ -394,7 +395,9 @@
   function done(r, f, locTotal) {
     var o = { id: r.orderId, payment_method: r.payment, payment_status: 'pending', total_cents: r.total, items: r.items || [], name: f.name, phone: f.phone };
     app.innerHTML = '<div class="panel done"><div class="chk">' + ic('check') + '</div><h2>تم استلام طلبك</h2><p style="font-size:20px;margin:0 0 12px">رقم الطلب <b>#' + r.orderId + '</b></p><div class="sum"><div class="tot"><span>الإجمالي</span><span>' + (locTotal != null ? '≈ ' + esc((S.geo && S.geo.sym) || '') + locNum(locTotal) + ' <small class="mut" style="font-weight:400">(' + egp(r.total) + ')</small>' : egp(r.total)) + '</span></div></div>' +
-      '<p class="mut">سنتواصل معك على ' + esc(f.phone) + ' لتأكيد الشحن. احتفظ برقم الطلب لمتابعته من «طلباتي».</p><p class="mut">التوفر بيتأكد من فريقنا بعد الطلب قبل الشحن.</p><div style="text-align:right">' + payBox(o, r.token) + '</div>' +
+      (document.documentElement.lang === 'en'
+        ? '<p class="mut">We will contact you on ' + esc(f.phone) + ' to confirm shipping. Keep the order number to track it under My orders.</p><p class="mut">Our team confirms availability after you order, before shipping.</p>'
+        : '<p class="mut">سنتواصل معك على ' + esc(f.phone) + ' لتأكيد الشحن. احتفظ برقم الطلب لمتابعته من «طلباتي».</p><p class="mut">التوفر بيتأكد من فريقنا بعد الطلب قبل الشحن.</p>') + '<div style="text-align:right">' + payBox(o, r.token) + '</div>' +
       '<div class="row" style="justify-content:center">' + waOrderBtn(o) + '<a class="btn g" href="#/orders">متابعة طلباتي</a><a class="btn g" href="#/">متابعة التسوق</a></div></div>';
   }
   function login(reg) {
