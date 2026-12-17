@@ -13,7 +13,7 @@ const GUEST = db.prepare("SELECT id FROM users WHERE email='guest@system.local'"
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(helmet({ contentSecurityPolicy: { directives: {
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: { directives: {
   ...helmet.contentSecurityPolicy.getDefaultDirectives(),
   'img-src': ["'self'", 'data:', 'blob:', 'https:'], 'upgrade-insecure-requests': prod ? [] : null } } }));
 app.use(express.json({ limit: '700kb' }));
@@ -684,6 +684,13 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
     if (ci) img = '/api/color-img/' + ci.id;
   }
   if (!img) img = '/img/og.jpg';
+  // 1200x630 preview versions (public/og/<key>.jpg) so WhatsApp and other apps get a 1.91:1 card
+  let ogImg = img;
+  const ogKey = s => s.replace(/^\/+/, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (/^\/(api|img)\//.test(img)) {
+    const cand = '/og/' + ogKey(img) + '.jpg';
+    if (fs.existsSync(path.join(__dirname, 'public', cand))) ogImg = cand;
+  }
   const spec = [p.spec_weight, p.spec_length, p.spec_count].filter(Boolean).join(' · ');
   const desc = p.name + (spec ? ' — ' + spec : '');
   const og = [
@@ -693,11 +700,14 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
     '<meta property="og:title" content="برايت للخيوط · Bright Yarns">',
     '<meta property="og:description" content="' + escAttr(desc) + '">',
     '<meta property="og:url" content="' + escAttr(base + '/p/' + p.id) + '">',
-    '<meta property="og:image" content="' + escAttr(base + img) + '">',
+    '<meta property="og:image" content="' + escAttr(base + ogImg) + '">',
+    '<meta property="og:image:width" content="1200">',
+    '<meta property="og:image:height" content="630">',
+    '<meta property="og:image:type" content="image/jpeg">',
     '<meta property="og:image:alt" content="' + escAttr(p.name) + '">',
     '<meta property="og:locale" content="ar_EG">',
     '<meta name="twitter:card" content="summary_large_image">',
-    '<meta name="twitter:image" content="' + escAttr(base + img) + '">'
+    '<meta name="twitter:image" content="' + escAttr(base + ogImg) + '">'
   ].join('\n');
   let html = INDEX.split('__BASE__').join(base);
   html = html.replace(/<!--og-->[\s\S]*?<!--\/og-->/, og);
