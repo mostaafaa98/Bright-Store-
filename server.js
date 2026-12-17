@@ -105,7 +105,16 @@ async function tgHandle(u, chat) {
 }
 
 // ---------- Auth ----------
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
+// Rate limits must key on the real visitor. Cloudflare overwrites CF-Connecting-IP on every proxied
+// request, while X-Forwarded-For is attacker-controlled (a spoofed header used to reset the bucket).
+const clientIp = req => {
+  const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+  if (/^[0-9a-fA-F:.]{7,45}$/.test(cf)) return cf;
+  const xf = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);
+  return (xf.length ? xf[xf.length - 1] : req.ip) || 'unknown';
+};
+const rl = opt => rateLimit({ ...opt, keyGenerator: clientIp, standardHeaders: true, legacyHeaders: false });
+const authLimiter = rl({ windowMs: 15 * 60 * 1000, limit: 30 });
 app.post('/api/auth/register', authLimiter, wrap((req, res) => {
   const name = str(req.body.name, 80), email = str(req.body.email, 120).toLowerCase(), pw = req.body.password;
   if (!name || !/^\S+@\S+\.\S+$/.test(email) || typeof pw !== 'string' || pw.length < 8 || pw.length > 100)
@@ -132,7 +141,7 @@ function catalog(where) {
   return ps.map(p => ({ ...p, images: im[p.id] || (p.image_url ? [p.image_url] : []), color_ids: cm[p.id] || [] }));
 }
 const assistantReply = require('./assistant')(db, settings);
-const chatLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false });
+const chatLimiter = rl({ windowMs: 10 * 60 * 1000, limit: 40 });
 app.post('/api/assistant', chatLimiter, wrap(async (req, res) => {
   const m = Array.isArray(req.body.messages) ? req.body.messages.slice(-10).filter(x => x && (x.role === 'user' || x.role === 'assistant') && typeof x.content === 'string').map(x => ({ role: x.role, content: x.content.slice(0, 500) })) : [];
   if (!m.length || m[m.length - 1].role !== 'user' || !m[m.length - 1].content.trim()) return fail(res, 400, 'اكتب سؤالك');
@@ -148,7 +157,7 @@ app.get('/api/config', (req, res) => {
 });
 
 // ---------- "أبلغني عند التوفر": طلبات انتظار اللون ----------
-const alertLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 12, standardHeaders: true, legacyHeaders: false });
+const alertLimiter = rl({ windowMs: 60 * 60 * 1000, limit: 12 });
 app.post('/api/color-alerts', alertLimiter, wrap((req, res) => {
   const b = req.body || {}, name = str(b.name, 60), phone = str(b.phone, 25).replace(/[\s\-()]/g, ''), cid = Number(b.color), pid = Number(b.product) || null;
   if (name.length < 2) return fail(res, 400, 'اكتب اسمك');
@@ -181,7 +190,7 @@ app.patch('/api/admin/colors/:id/stock', auth, can('colors'), wrap((req, res) =>
   sweepAlerts().catch(() => {}); res.json({ ok: true });
 }));
 // ---------- صور شغل العملاء (تظهر بعد موافقة العميل ومراجعة الفريق) ----------
-const projLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false });
+const projLimiter = rl({ windowMs: 60 * 60 * 1000, limit: 8 });
 const PROJ_MAX = 500 * 1024;
 const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'عميل';
 const projPub = r => ({ id: r.id, product_id: r.product_id, color_id: r.color_id, name: firstName(r.name), caption: r.caption, created_at: r.created_at });
@@ -505,7 +514,7 @@ const createOrder = db.transaction((uid, lines, info, method) => {
   moves.forEach(([p, q]) => audit('عميل', 'stock', p, `${p.stock} → ${p.stock - q} (طلب #${oid})`));
   return { id: oid, sub, ship, total: sub + ship, token, lows };
 });
-const orderLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 25, standardHeaders: true, legacyHeaders: false });
+const orderLimiter = rl({ windowMs: 60 * 60 * 1000, limit: 25 });
 app.post('/api/orders', orderLimiter, optAuth, wrap((req, res) => {
   const lines = (Array.isArray(req.body.items) ? req.body.items.slice(0, 200) : []).map(i => ({ id: parseInt(i.id, 10), color: parseInt(i.color, 10) || 0, qty: parseInt(i.qty, 10) }))
     .filter(l => l.id > 0 && l.qty > 0 && l.qty <= 100000);
@@ -535,7 +544,7 @@ app.post('/api/orders', orderLimiter, optAuth, wrap((req, res) => {
 app.get('/api/orders', auth, (req, res) =>
   res.json(db.prepare('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 100').all(req.user.id).map(withItems)));
 const tokEq = (a, b) => typeof a === 'string' && a.length === b.length && b.length > 0 && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const lookupLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: true, legacyHeaders: false });
+const lookupLimiter = rl({ windowMs: 15 * 60 * 1000, limit: 12 });
 const lkFails = new Map(); // رقم الطلب → محاولات فاشلة
 const lkTooMany = id => { const e = lkFails.get(id); return !!e && Date.now() - e.t <= 15 * 60 * 1000 && e.n >= 6; };
 const lkFail = id => { const e = lkFails.get(id) || { n: 0, t: Date.now() }; if (Date.now() - e.t > 15 * 60 * 1000) { e.n = 0; e.t = Date.now(); } e.n++; lkFails.set(id, e); };
