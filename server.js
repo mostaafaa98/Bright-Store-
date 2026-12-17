@@ -204,6 +204,15 @@ app.post('/api/assistant', chatLimiter, wrap(async (req, res) => {
   if (!m.length || m[m.length - 1].role !== 'user' || !m[m.length - 1].content.trim()) return fail(res, 400, 'اكتب سؤالك');
   res.json(await assistantReply(m));
 }));
+app.get('/robots.txt', (req, res) => {
+  const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
+  res.type('text/plain').send(['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /admin',
+    'Disallow: /*?*geo=', 'Disallow: /*?*geokey=', '', 'Sitemap: ' + base + '/sitemap.xml', ''].join('\n'));
+});
+app.get('/sitemap.xml', (req, res) => {
+  const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
+  res.type('application/xml').set('Cache-Control', 'public, max-age=300').send(sitemapXml(base));
+});
 app.get('/api/geo', wrap(async (req, res) => {
   const g = visitorGeo(req);
   res.set('Cache-Control', 'private, no-store').set('Vary', 'CF-IPCountry');
@@ -754,11 +763,115 @@ app.get('/api/admin/reports', auth, can('reports'), wrap(async (req, res) => {
 }));
 
 const INDEX = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
+// ---------- SEO: robots, sitemap, structured data and real server-rendered text ----------
+const absUrl = (base, u) => /^https?:/i.test(u || '') ? u : base + (u || '');
+// Small Arabic -> English mapping for the spec strings and category names that live in the product data.
+const enText = t => String(t == null ? '' : t)
+  .replace(/جم\b/g, 'g').replace(/جم/g, 'g').replace(/متر/g, 'm').replace(/شلة/g, 'skein').replace(/بكرة/g, 'spool')
+  .replace(/علبة/g, 'box').replace(/بكر/g, 'cone').replace(/كون/g, 'cone').replace(/كوتن بارليه/g, 'pearl cotton')
+  .replace(/كروشيه/g, 'crochet').replace(/تطريز/g, 'embroidery').replace(/مالونيه/g, 'floss').replace(/أكريليك/g, 'acrylic')
+  .replace(/خيوط حياكة/g, 'sewing thread').replace(/مكرمية/g, 'macrame').replace(/كتان/g, 'linen').replace(/عدد/g, 'count')
+  .replace(/\s*·\s*/g, ' · ').replace(/\s{2,}/g, ' ').trim();
+const stripTags = t => String(t || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const jsonld = o => '<script type="application/ld+json">' + JSON.stringify(o).replace(/</g, '\\u003c') + '</script>';
+function orgLd(base, lang) {
+  const name = lang === 'en' ? 'Bright Yarns' : 'برايت للخيوط';
+  return {
+    '@context': 'https://schema.org', '@type': 'Organization',
+    name, alternateName: lang === 'en' ? 'برايت للخيوط' : 'Bright Yarns',
+    url: base + '/', logo: base + '/img/icon-512.png', image: base + '/img/og.jpg',
+    description: lang === 'en'
+      ? 'Egyptian factory for cotton and polyester yarn: pearl cotton, crochet, embroidery floss, macrame and sewing thread. Retail and wholesale.'
+      : 'مصنع مصري لخيوط القطن والبوليستر: كوتن بارليه، كروشيه، مالونيه، مكرمية وخيوط حياكة. بيع بالقطعة وبالجملة.',
+    address: { '@type': 'PostalAddress', streetAddress: 'المنطقة الصناعية الثالثة', addressLocality: 'السادس من أكتوبر', addressRegion: 'الجيزة', addressCountry: 'EG' },
+    contactPoint: { '@type': 'ContactPoint', telephone: '+' + (settings().whatsapp_number || ''), contactType: 'sales', areaServed: 'EG', availableLanguage: ['ar', 'en'] },
+    sameAs: ['https://www.instagram.com/bright_for_threads__yarns', 'https://www.facebook.com/share/19xHuZcGUj/']
+  };
+}
+function productLd(base, p, lang, imgs, descOverride) {
+  const o = {
+    '@context': 'https://schema.org', '@type': 'Product',
+    name: lang === 'en' ? (p.name_en || p.name) : p.name,
+    sku: 'BS-' + p.id, mpn: 'BS-' + p.id,
+    description: descOverride || stripTags(p.description || (p.name + ' — ' + (p.spec_weight || '') + ' ' + (p.spec_length || ''))).slice(0, 900),
+    image: (imgs || []).map(u => absUrl(base, u)),
+    category: p.category || undefined,
+    brand: { '@type': 'Brand', name: 'Bright Yarns' },
+    offers: {
+      '@type': 'Offer', url: base + '/p/' + p.id,
+      priceCurrency: 'EGP', price: (p.p_retail / 100).toFixed(2),
+      availability: 'https://schema.org/InStock', itemCondition: 'https://schema.org/NewCondition',
+      seller: { '@type': 'Organization', name: 'Bright Yarns' }
+    }
+  };
+  if (lang === 'en' && p.name) o.alternateName = p.name;
+  return o;
+}
+const breadcrumbLd = (base, p, lang) => ({
+  '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: lang === 'en' ? 'Home' : 'الرئيسية', item: base + '/' },
+    { '@type': 'ListItem', position: 2, name: p.category || (lang === 'en' ? 'Products' : 'المنتجات'), item: base + '/#/' },
+    { '@type': 'ListItem', position: 3, name: lang === 'en' ? (p.name_en || p.name) : p.name, item: base + '/p/' + p.id }
+  ]
+});
+const esc2 = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function seoHome(base, lang) {
+  const ps = catalog('active=1 AND hidden=0');
+  const title = lang === 'en' ? 'Bright Yarns — Egyptian cotton yarn, retail and wholesale' : 'برايت للخيوط · Bright Yarns — خيوط قطن مصري بالقطعة والجملة';
+  const desc = lang === 'en'
+    ? 'Egyptian cotton and polyester yarn from our own factory: pearl cotton, crochet, embroidery floss, macrame and sewing thread. See every colour with a photo and order by the piece or wholesale.'
+    : 'خيوط قطن وبوليستر من مصنعنا: كوتن بارليه، كروشيه، مالونيه، مكرمية وخيوط حياكة. شوف كل لون بصورته واطلب بالقطعة أو بالجملة.';
+  const list = { '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: ps.slice(0, 30).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: base + '/p/' + p.id, name: lang === 'en' ? (p.name_en || p.name) : p.name })) };
+  return '<link rel="canonical" href="' + esc2(base + '/') + '">'
+    + '<meta property="og:title" content="' + esc2(title) + '"><meta property="og:description" content="' + esc2(desc) + '">'
+    + jsonld(orgLd(base, lang)) + jsonld(list);
+}
+function ssrHome(base, lang, req) {
+  const ps = catalog('active=1 AND hidden=0');
+  const g = visitorGeo(req), rates = g.eg ? null : fxCache.rates;
+  const price = p => {
+    if (g.eg) return (p.p_retail / 100).toFixed(2) + ' ' + (lang === 'en' ? 'EGP' : 'ج.م');
+    const loc = localPrice(p.p_retail, rates, g.cur);
+    return loc ? loc.amount + ' ' + g.cur : '';
+  };
+  const h1 = lang === 'en' ? 'Bright Yarns — Egyptian cotton yarn' : 'برايت للخيوط · Bright Yarns';
+  const intro = lang === 'en'
+    ? 'Cotton and polyester yarn from our own factory in 6th of October, Egypt. Every colour has its own photo; order by the piece or wholesale.'
+    : 'خيوط قطن وبوليستر من مصنعنا في السادس من أكتوبر. كل لون بصورته، والطلب بالقطعة أو بالجملة.';
+  return '<div class="panel" style="margin:12px 0"><h1 style="font-size:22px;margin:0 0 6px">' + esc2(h1) + '</h1>'
+    + '<p class="mut" style="margin:0 0 10px">' + esc2(intro) + '</p><ul style="margin:0;padding-inline-start:18px">'
+    + ps.map(p => '<li><a href="/p/' + p.id + '">' + esc2(lang === 'en' ? (p.name_en || p.name) : p.name) + '</a> — ' + esc2(price(p)) + '</li>').join('')
+    + '</ul></div>';
+}
+function sitemapXml(base) {
+  const ps = db.prepare('SELECT id FROM products WHERE active=1 AND hidden=0 ORDER BY sort,id').all();
+  const urls = [{ loc: base + '/', pri: '1.0', freq: 'daily', lm: null }]
+    .concat(ps.map(p => ({ loc: base + '/p/' + p.id, pri: '0.8', freq: 'weekly', lm: null })));
+  const body = urls.map(u => '<url><loc>' + esc2(u.loc) + '</loc>'
+    + (u.lm ? '<lastmod>' + esc2(String(u.lm).slice(0, 10)) + '</lastmod>' : '')
+    + '<changefreq>' + u.freq + '</changefreq><priority>' + u.pri + '</priority></url>').join('');
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + body + '</urlset>';
+}
 const sendIndex = (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
-  const g = visitorGeo(req);
+  const g = visitorGeo(req), lang = langFor(req);
   if (g.test) res.setHeader('Set-Cookie', 'bg_geo=' + g.country + '; Path=/; SameSite=Lax; Max-Age=3600');
-  res.set('Cache-Control', 'no-cache').type('html').send(withLang(INDEX.split('__BASE__').join(base).replace('<!--preload-->', preloadTag(homeHero())), langFor(req)));
+  let html = withLang(INDEX.split('__BASE__').join(base).replace('<!--preload-->', preloadTag(homeHero())), lang);
+  if (lang === 'en') {
+    const t = 'Bright Yarns — Egyptian cotton yarn, retail and wholesale';
+    const d = 'Egyptian cotton and polyester yarn from our own factory: pearl cotton, crochet, embroidery floss, macrame and sewing thread. See every colour with a photo and order by the piece or wholesale.';
+    const enOg = '<meta name="description" content="' + esc2(d) + '">'
+      + '<meta property="og:type" content="website"><meta property="og:site_name" content="Bright Yarns">'
+      + '<meta property="og:title" content="' + esc2(t) + '"><meta property="og:description" content="' + esc2(d) + '">'
+      + '<meta property="og:url" content="' + esc2(base + '/') + '"><meta property="og:image" content="' + esc2(base + '/img/og.jpg') + '">'
+      + '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:locale" content="en_US">'
+      + '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' + esc2(base + '/img/og.jpg') + '">';
+    html = html.replace(/<!--og-->[\s\S]*?<!--\/og-->/, enOg);
+    html = html.replace(/<title>[^<]*<\/title>/, '<title>' + esc2(t) + '</title>');
+  }
+  html = html.replace('<!--seo-->', seoHome(base, lang)).replace('<!--ssr-->', ssrHome(base, lang, req));
+  res.set('Cache-Control', 'no-cache').type('html').send(html);
 };
 app.get(['/', '/index.html'], sendIndex);
 const escAttr = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -838,6 +951,34 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
   let html = INDEX.split('__BASE__').join(base);
   html = html.replace(/<!--og-->[\s\S]*?<!--\/og-->/, og);
   html = html.replace('<!--preload-->', preloadTag(productHero(p)));
+  const pLang = langFor(req);
+  const imgs = [];
+  db.prepare('SELECT id FROM product_images WHERE product_id=? ORDER BY sort,id').all(p.id).forEach(r => imgs.push('/api/img/' + r.id));
+  if (p.image_url) imgs.push(p.image_url);
+  if (!imgs.length) imgs.push(img);
+  const pName = pLang === 'en' ? (p.name_en || p.name) : p.name;
+  const spec2 = (pLang === 'en' ? [p.spec_weight, p.spec_length, p.spec_count].map(enText) : [p.spec_weight, p.spec_length, p.spec_count]).filter(Boolean).join(' · ');
+  const pDesc = pLang === 'en'
+    ? ((p.name_en || p.name) + (spec2 ? ' — ' + spec2 : '') + '. Egyptian cotton and polyester yarn from Bright Yarns, sold by the piece or wholesale. Every colour is shown in a photo.')
+    : stripTags(p.description || (p.name + (spec2 ? ' — ' + spec2 : ''))).slice(0, 900);
+  const pSeo = '<link rel="canonical" href="' + esc2(base + '/p/' + p.id) + '">'
+    + (pLang === 'en' ? '<meta name="description" content="' + esc2(pDesc.slice(0, 300)) + '">' : '')
+    + jsonld(orgLd(base, pLang)) + jsonld(productLd(base, p, pLang, imgs, pDesc)) + jsonld(breadcrumbLd(base, p, pLang));
+  if (pLang === 'en') html = html.replace('<meta name="description" content="' + escAttr(desc) + '">', '');
+  html = html.replace('<!--seo-->', pSeo);
+  const g3 = visitorGeo(req), rates3 = g3.eg ? null : fxCache.rates;
+  if (!g3.eg && !rates3) fxRates();   // start the hourly refresh in the background
+  const shownPrice = g3.eg
+    ? ((p.p_retail / 100).toFixed(2) + ' ' + (pLang === 'en' ? 'EGP' : 'ج.م'))
+    : (function () { const l = localPrice(p.p_retail, rates3, g3.cur); return l ? l.amount + ' ' + g3.cur : ((p.p_retail / 100).toFixed(2) + ' EGP'); })();
+  const ssr = '<div class="panel" style="margin:12px 0">'
+    + '<nav aria-label="breadcrumb" style="font-size:13px"><a href="/">' + (pLang === 'en' ? 'Home' : 'الرئيسية') + '</a> / ' + esc2(pLang === 'en' ? enText(p.category || '') : (p.category || '')) + '</nav>'
+    + '<h1 style="font-size:22px;margin:8px 0 4px">' + esc2(pName) + '</h1>'
+    + '<p style="margin:0 0 8px"><b>' + esc2(shownPrice) + '</b> / ' + esc2(pLang === 'en' ? enText(p.unit || '') : (p.unit || '')) + '</p>'
+    + (spec2 ? '<p class="mut" style="margin:0 0 8px">' + esc2(spec2) + '</p>' : '')
+    + '<p class="mut" style="margin:0 0 8px">' + esc2(pDesc.slice(0, 500)) + '</p>'
+    + '<p><a href="/p/' + p.id + '">' + (pLang === 'en' ? 'Open the product page' : 'افتح صفحة المنتج') + '</a></p></div>';
+  html = html.replace('<!--ssr-->', ssr);
   const pageLang = langFor(req);
   const ttl = pageLang === 'en' ? ((p.name_en || p.name) + ' · Bright Yarns') : (p.name + ' — برايت للخيوط · Bright Yarns');
   html = html.replace(/<title>[^<]*<\/title>/, '<title>' + escAttr(ttl) + '</title>');
