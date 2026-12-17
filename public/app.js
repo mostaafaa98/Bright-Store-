@@ -229,7 +229,7 @@
     var p = prod(id); if (!p) { location.hash = '#/'; return; }
     M = { p: p, sel: {}, q: '' };
     Object.keys(S.cart).forEach(function (k) { var a = k.split(':'); if (Number(a[0]) === p.id) M.sel[a[1]] = S.cart[k]; });
-    document.title = p.name + ' — برايت للخيوط · Bright Yarns';
+    document.title = document.documentElement.lang === 'en' ? ((p.name_en || p.name) + ' · Bright Yarns') : (p.name + ' — برايت للخيوط · Bright Yarns');
     var specs = SPECS.filter(function (s) { return p[s[0]]; }).map(function (s) { return '<tr><td>' + s[1] + '</td><td>' + esc(p[s[0]]) + '</td></tr>'; }).join('');
     var desc = String(p.description || '').split(/\n/).map(function (l) { return l.replace(/^\s*•\s*/, '').trim(); }).filter(Boolean);
     var html = [];
@@ -854,7 +854,7 @@
   }
   app.innerHTML = '<div class="grid">' + new Array(8).join('<div class="sk"></div>') + '</div>';
   Promise.all([
-    api('/config').then(function (c) { S.cfg = c; $('#shopname').textContent = c.shop; document.title = c.shop + ' · Bright Yarns'; footer(); if (c.whatsapp) { var w = $('#wa'); w.href = 'https://wa.me/' + c.whatsapp; w.innerHTML = SI.wa; w.hidden = false; } }),
+    api('/config').then(function (c) { S.cfg = c; $('#shopname').textContent = c.shop; document.title = document.documentElement.lang === 'en' ? 'Bright Threads · Bright Yarns' : (c.shop + ' · Bright Yarns'); footer(); if (c.whatsapp) { var w = $('#wa'); w.href = 'https://wa.me/' + c.whatsapp; w.innerHTML = SI.wa; w.hidden = false; } }),
     api('/geo').then(function (g) { S.geo = g || { eg: true }; }).catch(function () { S.geo = { eg: true }; }),
     api('/products').then(function (p) { S.products = p; window.BR = { products: p }; }), api('/colors').then(function (c) { S.colors = c; }),
     S.token ? api('/me').then(function (r) { S.user = r.user; }).catch(function () {}) : 0

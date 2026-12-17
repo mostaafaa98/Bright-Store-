@@ -838,7 +838,9 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
   let html = INDEX.split('__BASE__').join(base);
   html = html.replace(/<!--og-->[\s\S]*?<!--\/og-->/, og);
   html = html.replace('<!--preload-->', preloadTag(productHero(p)));
-  html = html.replace(/<title>[^<]*<\/title>/, '<title>' + escAttr(p.name + ' — برايت للخيوط · Bright Yarns') + '</title>');
+  const pageLang = langFor(req);
+  const ttl = pageLang === 'en' ? ((p.name_en || p.name) + ' · Bright Yarns') : (p.name + ' — برايت للخيوط · Bright Yarns');
+  html = html.replace(/<title>[^<]*<\/title>/, '<title>' + escAttr(ttl) + '</title>');
   const g2 = visitorGeo(req);
   if (g2.test) res.setHeader('Set-Cookie', 'bg_geo=' + g2.country + '; Path=/; SameSite=Lax; Max-Age=3600');
   res.set('Cache-Control', 'no-cache').type('html').send(withLang(html, langFor(req)));
