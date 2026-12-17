@@ -391,9 +391,9 @@
     return head + body.replace(/\n$/, '') + tail;
   }
   function waOrderBtn(o, label) { S.oc = S.oc || {}; S.oc[o.id] = o; return S.cfg.whatsapp ? '<button type="button" class="btn gr" data-act="waord" data-id="' + o.id + '">' + ic('chat') + (label || 'أرسل طلبي على واتساب') + '</button>' : ''; }
-  function done(r, f) {
+  function done(r, f, locTotal) {
     var o = { id: r.orderId, payment_method: r.payment, payment_status: 'pending', total_cents: r.total, items: r.items || [], name: f.name, phone: f.phone };
-    app.innerHTML = '<div class="panel done"><div class="chk">' + ic('check') + '</div><h2>تم استلام طلبك</h2><p style="font-size:20px;margin:0 0 12px">رقم الطلب <b>#' + r.orderId + '</b></p><div class="sum"><div class="tot"><span>الإجمالي</span><span>' + egp(r.total) + '</span></div></div>' +
+    app.innerHTML = '<div class="panel done"><div class="chk">' + ic('check') + '</div><h2>تم استلام طلبك</h2><p style="font-size:20px;margin:0 0 12px">رقم الطلب <b>#' + r.orderId + '</b></p><div class="sum"><div class="tot"><span>الإجمالي</span><span>' + (locTotal != null ? '≈ ' + esc((S.geo && S.geo.sym) || '') + locNum(locTotal) + ' <small class="mut" style="font-weight:400">(' + egp(r.total) + ')</small>' : egp(r.total)) + '</span></div></div>' +
       '<p class="mut">سنتواصل معك على ' + esc(f.phone) + ' لتأكيد الشحن. احتفظ برقم الطلب لمتابعته من «طلباتي».</p><p class="mut">التوفر بيتأكد من فريقنا بعد الطلب قبل الشحن.</p><div style="text-align:right">' + payBox(o, r.token) + '</div>' +
       '<div class="row" style="justify-content:center">' + waOrderBtn(o) + '<a class="btn g" href="#/orders">متابعة طلباتي</a><a class="btn g" href="#/">متابعة التسوق</a></div></div>';
   }
@@ -800,9 +800,9 @@
     var again = function () { if (btn) btn.disabled = false; }, bad = function (x) { msg(x.message); again(); };
     if (fm.id === 'au') api('/auth/' + (fm.dataset.reg === '1' ? 'register' : 'login'), { method: 'POST', body: d }).then(function (r) {
       S.token = r.token; S.user = r.user; localStorage.setItem('token', r.token); nav(); location.hash = '#/'; }).catch(bad);
-    else if (fm.id === 'co') api('/orders', { method: 'POST', body: Object.assign({}, d, { items: Object.keys(S.cart).map(function (k) { var a = k.split(':'); return { id: Number(a[0]), color: Number(a[1]), qty: S.cart[k] }; }) }) }).then(function (r) {
+    else if (fm.id === 'co') { var locAtOrder = abroad() ? localSub(groups()) : null; api('/orders', { method: 'POST', body: Object.assign({}, d, { items: Object.keys(S.cart).map(function (k) { var a = k.split(':'); return { id: Number(a[0]), color: Number(a[1]), qty: S.cart[k] }; }) }) }).then(function (r) {
       try { localStorage.setItem('cust', JSON.stringify({ name: d.name, phone: d.phone, governorate: d.governorate, area: d.area, address: d.address })); } catch (e) { } S.my.unshift({ id: r.orderId, token: r.token }); S.my = S.my.slice(0, 20); localStorage.setItem('myorders', JSON.stringify(S.my));
-      S.cart = {}; saveCart(); done(r, d); window.scrollTo(0, 0); }).catch(bad);
+      S.cart = {}; saveCart(); done(r, d, locAtOrder); window.scrollTo(0, 0); }).catch(bad); }
     else if (fm.id === 'lk') api('/orders/lookup', { method: 'POST', body: { id: d.oid, phone: d.phone } }).then(function (r) {
       if (!r.length) { msg('لا يوجد طلب بهذه البيانات'); again(); return; }
       S.found = r; orders(); }).catch(bad);

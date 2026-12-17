@@ -65,13 +65,18 @@ const withLang = (html, lang) => lang === 'en' ? html.replace('<html lang="ar" d
 const geoOf = (country, test) => ({ country, test, eg: country === 'EG', cur: country === 'EG' ? 'EGP' : (CUR_BY_COUNTRY[country] || 'USD') });
 // Exchange rates from a free keyless source, refreshed once an hour in the background and kept in memory.
 // Visitors never trigger a request per visit: a stale cache starts one refresh and keeps serving the last rates.
-let fxCache = { at: 0, rates: null }, fxBusy = null;
+let fxCache = { at: 0, rates: null, srcDate: null }, fxBusy = null;
 const FX_TTL = 60 * 60 * 1000;
 async function refreshFx() {
   try {
     const r = await fetch('https://open.er-api.com/v6/latest/EGP', { signal: AbortSignal.timeout(8000) });
     const j = await r.json();
-    if (j && j.result === 'success' && j.rates) { fxCache = { at: Date.now(), rates: j.rates }; console.log('fx: rates refreshed, USD =', j.rates.USD); return; }
+    if (j && j.result === 'success' && j.rates) {
+      const d = j.time_last_update_unix ? new Date(j.time_last_update_unix * 1000).toISOString().slice(0, 10) : null;
+      fxCache = { at: Date.now(), rates: j.rates, srcDate: d };
+      console.log('fx: rates loaded, source date', d, 'USD =', j.rates.USD);
+      return;
+    }
     console.error('fx: bad response', j && j.result);
   } catch (e) { console.error('fx:', e.message); }
   if (fxCache.rates) console.error('fx: keeping the last rates from', new Date(fxCache.at).toISOString());
@@ -96,10 +101,12 @@ function localPrice(egpCents, rates, cur) {
 // WhatsApp/Facebook preview always match the shop's primary market instead of the crawler's own location.
 const CRAWLER_UA = /Googlebot|bingbot|YandexBot|DuckDuckBot|Baiduspider|Applebot|facebookexternalhit|WhatsApp|Twitterbot|Slackbot|LinkedInBot|TelegramBot|Discordbot|AhrefsBot|SemrushBot/i;
 function visitorGeo(req) {
-  const want = String(req.query.geo || req.headers['x-bright-geo'] || '').trim().toUpperCase();
-  const key = String(req.query.geokey || req.headers['x-bright-geo-key'] || '').trim();
+  // Test override: request headers only (never a URL parameter, so it cannot leak through links, history or
+  // referrers) and only together with the secret stored in the settings table. It changes display only.
+  const want = String(req.headers['x-bright-geo'] || '').trim().toUpperCase();
+  const key = String(req.headers['x-bright-geo-key'] || '').trim();
   const secret = String(settings().geo_test_key || '');
-  if (want && secret && key && key === secret) return geoOf(want, true);
+  if (want && secret && key && key === secret) { console.log('geo: test override used for', want, 'from', req.ip); return geoOf(want, true); }
   if (CRAWLER_UA.test(String(req.headers['user-agent'] || ''))) return geoOf('EG', false);
   const ck = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('bg_geo='));
   const cookieCountry = ck ? ck.slice(7).trim().toUpperCase() : '';
@@ -211,7 +218,7 @@ app.post('/api/assistant', chatLimiter, wrap(async (req, res) => {
 app.get('/robots.txt', (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
   res.type('text/plain').send(['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /admin',
-    'Disallow: /*?*geo=', 'Disallow: /*?*geokey=', '', 'Sitemap: ' + base + '/sitemap.xml', ''].join('\n'));
+    '', 'Sitemap: ' + base + '/sitemap.xml', ''].join('\n'));
 });
 app.get('/sitemap.xml', (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
@@ -221,9 +228,8 @@ app.get('/api/geo', wrap(async (req, res) => {
   const g = visitorGeo(req);
   res.set('Cache-Control', 'private, no-store').set('Vary', 'CF-IPCountry');
   const cur = g.cur, rates = g.eg ? null : await fxRates();
-  res.json(g.test
-    ? { eg: g.eg, country: g.country, cur, sym: curSym(cur), rate: rates ? rates[cur] || null : null }
-    : { eg: g.eg, cur, sym: curSym(cur), rate: rates ? rates[cur] || null : null });
+  const body = { eg: g.eg, cur, sym: curSym(cur), rate: rates ? rates[cur] || null : null, rateDate: fxCache.srcDate };
+  res.json(g.test ? Object.assign({ country: g.country }, body) : body);
 }));
 app.get(['/healthz', '/api/health'], (req, res) => { res.set('X-Uptime', String(Math.round(process.uptime()))); res.type('text').send('ok'); });
 app.get('/api/config', (req, res) => {
