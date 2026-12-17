@@ -47,6 +47,45 @@ const okUrl = v => typeof v === 'string' && v.length <= 400 && /^(https:\/\/|\/i
 const okData = v => typeof v === 'string' && v.length <= 400000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '';
 const money = v => Math.round(Number(v) * 100);
 const settings = () => Object.fromEntries(db.prepare('SELECT key,value FROM settings').all().map(r => [r.key, r.value]));
+// Country of the visitor, from Cloudflare (CF-IPCountry). No header (local dev, another proxy) counts as Egypt.
+// A test override is only honoured together with the secret key stored in the settings table.
+// Country -> currency for the one retail price we show outside Egypt. Unknown currency falls back to USD.
+const CUR_BY_COUNTRY = { US: 'USD', GB: 'GBP', DE: 'EUR', FR: 'EUR', ES: 'EUR', IT: 'EUR', NL: 'EUR', BE: 'EUR', AT: 'EUR', PT: 'EUR', IE: 'EUR', FI: 'EUR', GR: 'EUR', LU: 'EUR', SK: 'EUR', SI: 'EUR', EE: 'EUR', LV: 'EUR', LT: 'EUR', HR: 'EUR', CY: 'EUR', MT: 'EUR', AE: 'AED', SA: 'SAR', KW: 'KWD', QA: 'QAR', BH: 'BHD', OM: 'OMR', JO: 'JOD', LB: 'LBP', MA: 'MAD', DZ: 'DZD', TN: 'TND', LY: 'LYD', SD: 'SDG', TR: 'TRY', IN: 'INR', PK: 'PKR', BD: 'BDT', LK: 'LKR', CN: 'CNY', JP: 'JPY', KR: 'KRW', RU: 'RUB', BR: 'BRL', CA: 'CAD', AU: 'AUD', NZ: 'NZD', ZA: 'ZAR', NG: 'NGN', KE: 'KES', GH: 'GHS', SE: 'SEK', NO: 'NOK', DK: 'DKK', CH: 'CHF', PL: 'PLN', CZ: 'CZK', HU: 'HUF', RO: 'RON', BG: 'BGN', RS: 'RSD', UA: 'UAH', KZ: 'KZT', MY: 'MYR', ID: 'IDR', PH: 'PHP', TH: 'THB', VN: 'VND', SG: 'SGD', HK: 'HKD', IL: 'ILS', IQ: 'IQD', YE: 'YER', SY: 'SYP', PS: 'ILS' };
+const SYM = { USD: '$', EUR: '€', GBP: '£', AED: 'AED ', SAR: 'SAR ', KWD: 'KWD ', QAR: 'QAR ', BHD: 'BHD ', OMR: 'OMR ', JOD: 'JOD ', EGP: 'EGP ', TRY: 'TRY ', INR: '₹', JPY: '¥', CNY: 'CNY ', CAD: 'CA$', AUD: 'A$', NZD: 'NZ$', CHF: 'CHF ', SEK: 'SEK ', NOK: 'NOK ', DKK: 'DKK ', RUB: 'RUB ', BRL: 'R$', ZAR: 'ZAR ', NGN: 'NGN ', KES: 'KES ' };
+const curSym = c => SYM[c] || (c + ' ');
+const geoOf = (country, test) => ({ country, test, eg: country === 'EG', cur: country === 'EG' ? 'EGP' : (CUR_BY_COUNTRY[country] || 'USD') });
+// One day of exchange rates, fetched on the server from a free keyless source and kept in memory.
+let fxCache = { at: 0, rates: null };
+async function fxRates() {
+  if (fxCache.rates && Date.now() - fxCache.at < 24 * 3600 * 1000) return fxCache.rates;
+  try {
+    const r = await fetch('https://open.er-api.com/v6/latest/EGP', { signal: AbortSignal.timeout(8000) });
+    const j = await r.json();
+    if (j && j.result === 'success' && j.rates) { fxCache = { at: Date.now(), rates: j.rates }; return fxCache.rates; }
+    console.error('fx: bad response', j && j.result);
+  } catch (e) { console.error('fx:', e.message); }
+  return fxCache.rates;
+}
+// Rounded for display: 2 decimals under 10, 1 decimal under 100, whole numbers above.
+function localPrice(egpCents, rates, cur) {
+  const rate = rates && rates[cur];
+  if (!rate || egpCents == null) return null;
+  const v = (egpCents / 100) * rate;
+  const dec = v >= 100 ? 0 : v >= 10 ? 1 : 2;
+  return { amount: +v.toFixed(dec), dec };
+}
+function visitorGeo(req) {
+  const want = String(req.query.geo || req.headers['x-bright-geo'] || '').trim().toUpperCase();
+  const key = String(req.query.geokey || req.headers['x-bright-geo-key'] || '').trim();
+  const secret = String(settings().geo_test_key || '');
+  if (want && secret && key && key === secret) return geoOf(want, true);
+  const ck = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('bg_geo='));
+  const cookieCountry = ck ? ck.slice(7).trim().toUpperCase() : '';
+  if (/^[A-Z]{2}$/.test(cookieCountry)) return geoOf(cookieCountry, true);
+  const c = String(req.headers['cf-ipcountry'] || '').trim().toUpperCase();
+  return geoOf(c || 'EG', false);
+}
+const isEgVisitor = req => visitorGeo(req).eg;
 const tier = (p, q, s) => q >= +s.whole_min ? p.p_whole : q >= +s.half_min ? p.p_half : p.p_retail;
 const egpAr = c => (c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ج.م';
 const egp = c => (c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' EGP';
@@ -146,6 +185,14 @@ app.post('/api/assistant', chatLimiter, wrap(async (req, res) => {
   const m = Array.isArray(req.body.messages) ? req.body.messages.slice(-10).filter(x => x && (x.role === 'user' || x.role === 'assistant') && typeof x.content === 'string').map(x => ({ role: x.role, content: x.content.slice(0, 500) })) : [];
   if (!m.length || m[m.length - 1].role !== 'user' || !m[m.length - 1].content.trim()) return fail(res, 400, 'اكتب سؤالك');
   res.json(await assistantReply(m));
+}));
+app.get('/api/geo', wrap(async (req, res) => {
+  const g = visitorGeo(req);
+  res.set('Cache-Control', 'private, no-store').set('Vary', 'CF-IPCountry');
+  const cur = g.cur, rates = g.eg ? null : await fxRates();
+  res.json(g.test
+    ? { eg: g.eg, country: g.country, cur, sym: curSym(cur), rate: rates ? rates[cur] || null : null }
+    : { eg: g.eg, cur, sym: curSym(cur), rate: rates ? rates[cur] || null : null });
 }));
 app.get(['/healthz', '/api/health'], (req, res) => { res.set('X-Uptime', String(Math.round(process.uptime()))); res.type('text').send('ok'); });
 app.get('/api/config', (req, res) => {
@@ -256,7 +303,21 @@ app.delete('/api/admin/projects/:id', auth, can('products'), wrap((req, res) => 
 }));
 // كل المنتجات والألوان معروضة كمتاحة للاختيار؛ التوفر الفعلي يتأكد من الفريق بعد الطلب
 const publicCache = res => res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=600');
-app.get('/api/products', (req, res) => { publicCache(res); res.json(catalog('active=1 AND hidden=0').map(({ stock, ...p }) => ({ ...p, oos: false }))); });
+app.get('/api/products', wrap(async (req, res) => {
+  const eg = isEgVisitor(req);
+  res.set('Vary', 'CF-IPCountry');
+  if (eg) publicCache(res); else res.set('Cache-Control', 'private, no-store');
+  const list = catalog('active=1 AND hidden=0').map(({ stock, ...p }) => ({ ...p, oos: false }));
+  if (!eg) {
+    const g = visitorGeo(req), rates = await fxRates(), cur = g.cur, sym = curSym(cur);
+    list.forEach(p => {
+      const loc = localPrice(p.p_retail, rates, cur);
+      p.p_retail_local = loc ? loc.amount : null; p.cur = cur; p.sym = sym;
+      delete p.p_retail; delete p.p_half; delete p.p_whole;   // foreign visitors see one retail price only
+    });
+  }
+  res.json(list);
+}));
 app.get('/api/colors', (req, res) => {
   publicCache(res);
   const rows = db.prepare('SELECT id,code,line,name,hex,stock,(thumb IS NOT NULL) AS has_img FROM colors WHERE active=1').all()
@@ -389,7 +450,7 @@ app.post('/api/admin/colors/bulk', auth, can('colors'), wrap((req, res) => {
   res.json({ imported: n });
 }));
 app.delete('/api/admin/colors/:id', auth, can('colors'), (req, res) => { db.prepare('UPDATE colors SET active=0 WHERE id=?').run(Number(req.params.id)); res.json({ ok: true }); });
-const SKEYS = ['shop_name', 'half_min', 'whole_min', 'wallet_number', 'wallet_name', 'instapay_number', 'instapay_handle', 'instapay_qr', 'instapay_link', 'whatsapp_number', 'telegram_token', 'telegram_chat'];
+const SKEYS = ['shop_name', 'half_min', 'whole_min', 'wallet_number', 'wallet_name', 'instapay_number', 'instapay_handle', 'instapay_qr', 'instapay_link', 'whatsapp_number', 'telegram_token', 'telegram_chat', 'geo_test_key'];
 app.get('/api/admin/settings', auth, can('settings'), (req, res) => res.json({ ...settings(), zones: db.prepare('SELECT name,fee_cents,active FROM zones ORDER BY sort').all() }));
 app.put('/api/admin/settings', auth, can('settings'), wrap((req, res) => {
   const b = req.body, h = parseInt(b.half_min, 10), w = parseInt(b.whole_min, 10), wa = phoneOf(b.whatsapp_number).replace(/^\+/, '');
@@ -677,6 +738,8 @@ app.get('/api/admin/reports', auth, can('reports'), wrap(async (req, res) => {
 const INDEX = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
 const sendIndex = (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
+  const g = visitorGeo(req);
+  if (g.test) res.setHeader('Set-Cookie', 'bg_geo=' + g.country + '; Path=/; SameSite=Lax; Max-Age=3600');
   res.set('Cache-Control', 'no-cache').type('html').send(INDEX.split('__BASE__').join(base).replace('<!--preload-->', preloadTag(homeHero())));
 };
 app.get(['/', '/index.html'], sendIndex);
@@ -758,6 +821,8 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
   html = html.replace(/<!--og-->[\s\S]*?<!--\/og-->/, og);
   html = html.replace('<!--preload-->', preloadTag(productHero(p)));
   html = html.replace(/<title>[^<]*<\/title>/, '<title>' + escAttr(p.name + ' — برايت للخيوط · Bright Yarns') + '</title>');
+  const g2 = visitorGeo(req);
+  if (g2.test) res.setHeader('Set-Cookie', 'bg_geo=' + g2.country + '; Path=/; SameSite=Lax; Max-Age=3600');
   res.set('Cache-Control', 'no-cache').type('html').send(html);
 });
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, setHeaders: (res, p) => { if (/\.(jpg|png|webp|woff2|ico)$/i.test(p)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); else res.setHeader('Cache-Control', 'no-cache'); } }));

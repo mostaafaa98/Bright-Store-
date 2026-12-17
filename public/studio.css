@@ -505,3 +505,8 @@ html.adm-on .top::before{background:var(--paper);backdrop-filter:none!important;
 /* colour-match cards: a colour with no photo shows its own colour instead of a broken image */
 .ai-c img.miss{font-size:0;color:transparent;border:1px solid var(--line)}
 .ai-c .ai-ph{width:72px;height:72px;border-radius:10px;border:1px solid var(--line);display:grid;place-items:center;font-size:11px;font-weight:700;color:rgba(43,33,24,.5)}
+
+/* one-price view for visitors outside Egypt */
+.wa-wh{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;font-weight:600;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--paper)}
+.wa-wh .ic{width:15px;height:15px;color:#25d366}
+.wa-wh:active{transform:scale(.98)}
