@@ -628,7 +628,7 @@
     $('#modal').hidden = true; document.documentElement.classList.remove('lock'); closing = 0; app.className = r === 'admin' ? 'wide' : ''; document.documentElement.classList.toggle('adm-on', r === 'admin');
     if (pdeep) { productPage(Number(pdeep[1])); }
     else {
-      document.title = 'برايت للخيوط · Bright Yarns';
+      document.title = document.documentElement.lang === 'en' ? 'Bright Yarns' : 'برايت للخيوط · Bright Yarns';
       ({ '': shop, cart: cart, login: function () { login(false); }, register: function () { login(true); }, orders: orders, admin: adminView }[r] || shop)();
     }
     window.scrollTo(0, SCR[r] || 0); cartbar();
