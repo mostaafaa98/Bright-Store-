@@ -92,11 +92,15 @@ function localPrice(egpCents, rates, cur) {
   const dec = v >= 100 ? 0 : v >= 10 ? 1 : 2;
   return { amount: +v.toFixed(dec), dec };
 }
+// Search engines and link-preview crawlers get the default (Egyptian) version, so the indexed page and the
+// WhatsApp/Facebook preview always match the shop's primary market instead of the crawler's own location.
+const CRAWLER_UA = /Googlebot|bingbot|YandexBot|DuckDuckBot|Baiduspider|Applebot|facebookexternalhit|WhatsApp|Twitterbot|Slackbot|LinkedInBot|TelegramBot|Discordbot|AhrefsBot|SemrushBot/i;
 function visitorGeo(req) {
   const want = String(req.query.geo || req.headers['x-bright-geo'] || '').trim().toUpperCase();
   const key = String(req.query.geokey || req.headers['x-bright-geo-key'] || '').trim();
   const secret = String(settings().geo_test_key || '');
   if (want && secret && key && key === secret) return geoOf(want, true);
+  if (CRAWLER_UA.test(String(req.headers['user-agent'] || ''))) return geoOf('EG', false);
   const ck = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('bg_geo='));
   const cookieCountry = ck ? ck.slice(7).trim().toUpperCase() : '';
   if (/^[A-Z]{2}$/.test(cookieCountry)) return geoOf(cookieCountry, true);
