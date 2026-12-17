@@ -28,11 +28,11 @@
     'بنرفع الصورة…': 'Uploading the photo…', 'نوع الخيط واسم الشغل': 'Yarn type and project name', 'اكتب اسمك': 'Enter your name',
     'كل الألوان متاحة للاختيار، والتوفر بيتأكد من فريقنا بعد الطلب.': 'Every color can be selected; our team confirms availability after you order.',
     'التوفر بيتأكد من فريقنا بعد الطلب قبل الشحن.': 'Our team confirms availability after you order, before shipping.',
-    'تخطَّ إلى المحتوى': 'Skip to content', 'برايت للخيوط': 'Bright Threads', 'بحث': 'Search',
+    'تخطَّ إلى المحتوى': 'Skip to content', 'برايت للخيوط': 'Bright Yarns', 'بحث': 'Search',
     'ابحث عن منتج أو كود لون: W001، كروشيه…': 'Search a product or color code: W001, crochet…',
-    'برايت للخيوط — متجر الجملة والقطاعي': 'Bright Threads — wholesale & retail store',
+    'برايت للخيوط — متجر الجملة والقطاعي': 'Bright Yarns — wholesale & retail store',
     'طلباتي': 'My orders', 'دخول': 'Sign in', 'خروج': 'Sign out', 'لوحة التحكم': 'Dashboard', 'السلة': 'Cart',
-    'خيوط برايت': 'Bright Threads', 'برايت شركة مصرية رائدة تقدّم مجموعات متميّزة من خيوط الحياكة اليدوية والخيوط، ونفخر بحصولنا على شهادة الأيزو (ISO).': 'Bright is a premier Egyptian company that offers various outstanding collections of hand knitting yarns & threads. We are proud to be ISO certified.', 'واتساب': 'WhatsApp', 'انستجرام': 'Instagram', 'فيسبوك': 'Facebook',
+    'خيوط برايت': 'Bright Yarns', 'برايت شركة مصرية رائدة تقدّم مجموعات متميّزة من خيوط الحياكة اليدوية والخيوط، ونفخر بحصولنا على شهادة الأيزو (ISO).': 'Bright Yarns is a premier Egyptian company that offers various outstanding collections of hand knitting yarns & threads. We are proud to be ISO certified.', 'واتساب': 'WhatsApp', 'انستجرام': 'Instagram', 'فيسبوك': 'Facebook',
     'فودافون كاش': 'Vodafone Cash', 'فودافون كاش (تحوّل ثم تؤكد التحويل)': 'Vodafone Cash (transfer, then confirm the transfer)', 'الدفع بفودافون كاش أو بإنستا باي.': 'Pay by Vodafone Cash or Instapay.', 'الدفع عند الاستلام، أو بفودافون كاش، أو بإنستا باي.': 'Pay on delivery, by Vodafone Cash, or by Instapay.',
     'الدفع عبر رابط إنستا باي': 'Pay with InstaPay link',
     'نتائج الألوان': 'Color results', 'نوصّل لكل المحافظات': 'Delivery to all governorates', 'نتواصل معك لتأكيد الطلب': 'We contact you to confirm your order', 'بيانات التوصيل': 'Delivery details',
@@ -100,7 +100,7 @@
   var TOK = [['قطن مصري طويل التيلة 100%', '100% long-staple Egyptian cotton'], ['قطن مصري 100%', '100% Egyptian cotton'], ['كتان مصري 100%', '100% Egyptian linen'], ['أكريليك 100%', '100% acrylic'], ['بوليستر مغزول 100%', '100% spun polyester'], ['بوليستر 100%', '100% polyester'],
     ['طبقتين', '2-ply'], ['أربعة طبقات', '4-ply'], ['ثلاث طبقات', '3-ply'], ['4 طبقات', '4-ply'], ['3 طبقات', '3-ply'], ['محرر مرتين', 'double gassed'], ['محرر', 'gassed'], ['بكرات في العلبة', 'spools per box'], ['بكرة في العلبة', 'spool per box'], ['بكرات', 'spools'], ['شلة في العلبة', 'skeins per box'], ['ألوان متدرجة', 'multi-shade colors'], ['ألوان ثابتة', 'colorfast'], ['مصبوغ', 'dyed'], ['خام', 'raw'], ['سعر موحد', 'One price'],
     ['إبر', 'needles'], ['مم', 'mm'], ['في العلبة', 'per box'], ['أدق من برايت الأساسية', 'finer than standard Bright'], ['أسمك درجة', 'one grade thicker'],['الشحن يُحسب حسب المحافظة قبل تأكيد الطلب.', 'Shipping is calculated by governorate before you confirm the order.'], ['100 جم للشلة (يُباع بالكيلو)', '100 g per skein (sold by the kg)'], ['يُباع بالكيلو', 'Sold by the kg'],
-    ['أكثر من', 'over'], ['للبكرة', 'per spool'], ['للشلة', 'per skein'], ['جم', 'g'], ['متر', 'm'], ['لون', 'colors'], ['برايت للخيوط', 'Bright Threads'], ['/ علبة', '/ box'], ['/ شلة', '/ skein'], ['/ بكرة', '/ spool'], ['/ كيلو', '/ kg'], ['/ كون', '/ cone'], [' — سعر موحد', ' — one price'], ['سعر موحد', 'One price']];
+    ['أكثر من', 'over'], ['للبكرة', 'per spool'], ['للشلة', 'per skein'], ['جم', 'g'], ['متر', 'm'], ['لون', 'colors'], ['برايت للخيوط', 'Bright Yarns'], ['/ علبة', '/ box'], ['/ شلة', '/ skein'], ['/ بكرة', '/ spool'], ['/ كيلو', '/ kg'], ['/ كون', '/ cone'], [' — سعر موحد', ' — one price'], ['سعر موحد', 'One price']];
   function lat(s) { return s.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 1632); }); }
   function tr(s) { return D[s] || s; }
   function prodName(s) {
