@@ -140,6 +140,7 @@ app.post('/api/assistant', chatLimiter, wrap(async (req, res) => {
 }));
 app.get(['/healthz', '/api/health'], (req, res) => { res.set('X-Uptime', String(Math.round(process.uptime()))); res.type('text').send('ok'); });
 app.get('/api/config', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=600');
   const s = settings();
   res.json({ shop: s.shop_name, halfMin: +s.half_min, wholeMin: +s.whole_min, whatsapp: s.whatsapp_number,
     zones: db.prepare('SELECT name FROM zones WHERE active=1 ORDER BY sort').all(),
@@ -245,8 +246,10 @@ app.delete('/api/admin/projects/:id', auth, can('products'), wrap((req, res) => 
   res.json({ ok: true });
 }));
 // كل المنتجات والألوان معروضة كمتاحة للاختيار؛ التوفر الفعلي يتأكد من الفريق بعد الطلب
-app.get('/api/products', (req, res) => res.json(catalog('active=1 AND hidden=0').map(({ stock, ...p }) => ({ ...p, oos: false }))));
+const publicCache = res => res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=600');
+app.get('/api/products', (req, res) => { publicCache(res); res.json(catalog('active=1 AND hidden=0').map(({ stock, ...p }) => ({ ...p, oos: false }))); });
 app.get('/api/colors', (req, res) => {
+  publicCache(res);
   const rows = db.prepare('SELECT id,code,line,name,hex,stock,(thumb IS NOT NULL) AS has_img FROM colors WHERE active=1').all()
     .sort((a, b) => a.line.localeCompare(b.line) || a.code.localeCompare(b.code, 'en', { numeric: true }));
   res.json(rows.map(({ has_img, stock, ...c }) => (c = { ...c, oos: false }, has_img) ? { ...c, t: '/api/color-img/' + c.id + '?t=1', img: '/api/color-img/' + c.id } : c));
@@ -665,10 +668,43 @@ app.get('/api/admin/reports', auth, can('reports'), wrap(async (req, res) => {
 const INDEX = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
 const sendIndex = (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
-  res.set('Cache-Control', 'no-cache').type('html').send(INDEX.split('__BASE__').join(base));
+  res.set('Cache-Control', 'no-cache').type('html').send(INDEX.split('__BASE__').join(base).replace('<!--preload-->', preloadTag(homeHero())));
 };
 app.get(['/', '/index.html'], sendIndex);
 const escAttr = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// The biggest image on the page is only discovered after the app boots, so the server starts it downloading.
+const preloadTag = u => u ? '<link rel="preload" as="image" href="' + escAttr(u) + '" fetchpriority="high">' : '';
+function colourImgFor(p) {
+  const ids = db.prepare('SELECT color_id FROM product_colors WHERE product_id=?').all(p.id).map(r => r.color_id);
+  if (!ids.length) return '';
+  const by = {};
+  db.prepare('SELECT id,image FROM colors WHERE id IN (' + ids.join(',') + ')').all().forEach(c => (by[c.id] = c));
+  const list = ids.map(id => by[id]).filter(c => c && c.image);
+  return list.length ? '/api/color-img/' + list[0].id : '';
+}
+function firstProductImage(p) {
+  const pi = db.prepare('SELECT id FROM product_images WHERE product_id=? ORDER BY sort,id LIMIT 1').get(p.id);
+  return pi ? '/api/img/' + pi.id : (p.image_url || '');
+}
+function productHero(p) {
+  return (p.has_colors && colourImgFor(p)) || firstProductImage(p);
+}
+function homeHero() {
+  const p = db.prepare('SELECT * FROM products WHERE active=1 AND hidden=0 ORDER BY sort,id LIMIT 1').get();
+  if (!p) return '';
+  if (p.has_colors) {
+    const ids = db.prepare('SELECT color_id FROM product_colors WHERE product_id=?').all(p.id).map(r => r.color_id);
+    const by = {};
+    if (ids.length) db.prepare('SELECT id,image FROM colors WHERE id IN (' + ids.join(',') + ')').all().forEach(c => (by[c.id] = c));
+    const cs = ids.map(id => by[id]).filter(c => c && c.image);
+    if (cs.length >= 2) {
+      const st = Math.max(1, Math.floor(cs.length / 12)), out = [];
+      for (let i = 0; i < cs.length && out.length < 12; i += st) out.push(cs[i]);
+      return '/api/color-img/' + out[Math.floor(out.length / 2)].id;
+    }
+  }
+  return firstProductImage(p);
+}
 // Real URLs for products so WhatsApp and other crawlers see that product's own photo and name.
 app.get(['/p/:id', '/product/:id'], (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
@@ -711,10 +747,11 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
   ].join('\n');
   let html = INDEX.split('__BASE__').join(base);
   html = html.replace(/<!--og-->[\s\S]*?<!--\/og-->/, og);
+  html = html.replace('<!--preload-->', preloadTag(productHero(p)));
   html = html.replace(/<title>[^<]*<\/title>/, '<title>' + escAttr(p.name + ' — برايت للخيوط · Bright Yarns') + '</title>');
   res.set('Cache-Control', 'no-cache').type('html').send(html);
 });
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, setHeaders: (res, p) => { if (/\.(jpg|png|webp)$/i.test(p)) res.setHeader('Cache-Control', 'public, max-age=86400'); else res.setHeader('Cache-Control', 'no-cache'); } }));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, setHeaders: (res, p) => { if (/\.(jpg|png|webp|woff2|ico)$/i.test(p)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); else res.setHeader('Cache-Control', 'no-cache'); } }));
 app.use('/api', (req, res) => fail(res, 404, 'غير موجود'));
 app.use((err, req, res, next) => { console.error(err); fail(res, 500, 'خطأ في الخادم'); });
 db.ready.then(() => app.listen(process.env.PORT || 3000, () => { console.log('Bright Store on :' + (process.env.PORT || 3000)); if (process.env.TG_POLL !== 'false') tgPoll(); }));

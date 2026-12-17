@@ -1,6 +1,10 @@
 /* Storefront English translation layer. Arabic is the source language; the admin area stays Arabic. */
 (function () {
   if (document.documentElement.lang !== 'en') return;
+  // Latin/display faces are only used in English mode, so Arabic visitors never fetch them
+  var gf = document.createElement('link'); gf.rel = 'stylesheet';
+  gf.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cormorant+Garamond:wght@500;600;700&family=Amiri:wght@400;700&display=swap';
+  document.head.appendChild(gf);
   var D = {
     'شارك المنتج': 'Share this product', 'نسخ اللينك': 'Copy link', 'يكمل معاه': 'Goes well with', 'شغل عملاءنا': "Customers' work",
     'شارك صورة شغلك': 'Share a photo of your work', 'لسه مفيش صور منشورة للمنتج ده.': 'No published photos for this product yet.',

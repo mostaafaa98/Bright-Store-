@@ -27,7 +27,7 @@
   function wall() {
     var cs = S.colors.filter(function (c) { return c.t; }), out = [], step = Math.max(1, Math.floor(cs.length / 15));
     for (var i = 0; i < cs.length && out.length < 15; i += step) out.push(cs[i]);
-    return out.length ? '<div class="wall" aria-hidden="true">' + out.map(function (c) { return '<i style="' + esc(cbg(c)) + '"></i>'; }).join('') + '</div>' : '';
+    return out.length ? '<div class="wall" aria-hidden="true">' + out.map(function (c) { return '<i' + (c.t ? ' data-lbg="' + esc(c.t) + '"' : '') + ' style="' + esc('background:' + c.hex + ';background-size:cover;background-position:center') + '"></i>'; }).join('') + '</div>' : '';
   }
   function cl(c) { return c ? (c.name ? c.code + ' - ' + c.name : c.code) : ''; }
   function cbg(c) { return c ? 'background:' + c.hex + (c.t ? ' url(' + c.t + ') center/cover' : '') : ''; }
@@ -78,6 +78,22 @@
     return '';
   }
   function bg(u) { return u ? "background-image:url('" + esc(u) + "')" : ''; }
+  // Images below the fold are only requested when they come near the viewport.
+  var lbgObs = window.IntersectionObserver ? new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      var el = e.target, u = el.getAttribute('data-lbg');
+      if (u) { el.style.setProperty('background-image', "url('" + u + "')", 'important'); el.removeAttribute('data-lbg'); }
+      lbgObs.unobserve(el);
+    });
+  }, { rootMargin: '400px 0px' }) : null;
+  function lazyBg() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-lbg]'), function (el) {
+      var u = el.getAttribute('data-lbg');
+      if (!lbgObs) { if (u) el.style.setProperty('background-image', "url('" + u + "')", 'important'); el.removeAttribute('data-lbg'); return; }
+      lbgObs.observe(el);
+    });
+  }
 
   // ---------- أيقونات ----------
   var ICONS = {
@@ -150,7 +166,7 @@
   function card(p) {
     var cc = cardCols(p), rep = cc.length ? cc[Math.floor(cc.length / 2)] : null;
     return '<article class="card" tabindex="0" data-act="open" data-id="' + p.id + '">' +
-      '<div class="img' + (rep ? ' col' : '') + '" style="' + (rep ? bg(rep.img) : bg(p.images[0])) + '"' + (rep ? ' data-base="' + esc(rep.img) + '" data-cyc="' + cc.map(function (c) { return c.img; }).join(' ') + '"' : '') + ' role="img" aria-label="' + esc(p.name) + '">' + (p.has_colors ? '<span class="bd">' + avail(p) + ' لون</span>' : '') + '</div>' +
+      '<div class="img' + (rep ? ' col' : '') + '" data-lbg="' + esc(rep ? rep.img : (p.images[0] || '')) + '"' + (rep ? ' data-base="' + esc(rep.img) + '" data-cyc="' + cc.map(function (c) { return c.img; }).join(' ') + '"' : '') + ' role="img" aria-label="' + esc(p.name) + '">' + (p.has_colors ? '<span class="bd">' + avail(p) + ' لون</span>' : '') + '</div>' +
       '<div class="cb"><span class="cat">' + esc(p.category) + '</span><h3>' + esc(p.name) + '</h3>' + specChips(p) +
       '<div class="pr"><b>' + egp(p.p_retail) + '</b><span>/ ' + esc(p.unit) + '</span></div></div></article>';
   }
@@ -177,7 +193,7 @@
       h += '<section id="cres"><div class="sec"><h2>نتائج الألوان</h2><span class="mut">' + cres.length + ' لون' + (cres.length > 48 ? ' (أول 48)' : '') + '</span></div><div class="cgrid">' +
         cres.slice(0, 48).map(function (k) {
           var ps = S.products.filter(function (p) { return p.color_ids.indexOf(k.id) > -1; }).slice(0, 4);
-          return '<div class="ct"><button class="cimg" data-act="zc" data-id="' + k.id + '" style="' + bg(k.img || k.t) + '" aria-label="' + esc(cl(k)) + '"></button><b>' + esc(k.code) + '</b>' +
+          return '<div class="ct"><button class="cimg" data-act="zc" data-id="' + k.id + '" data-lbg="' + esc(k.img || k.t) + '" aria-label="' + esc(cl(k)) + '"></button><b>' + esc(k.code) + '</b>' +
             ps.map(function (p) { return '<button class="g sm" data-act="open" data-id="' + p.id + '">' + esc(p.name) + '</button>'; }).join('') + '</div>';
         }).join('') + '</div></section>';
     }
@@ -185,6 +201,7 @@
       '<button class="tile' + (!S.cat ? ' on' : '') + '" data-act="tile" data-v=""><b>الكل</b></button>' + cats.map(function (k) { return '<button class="tile' + (S.cat === k ? ' on' : '') + '" data-act="tile" data-v="' + esc(k) + '"><i style="' + bg(cimg[k]) + '"></i><span>' + esc(k) + '<small>' + count[k] + ' منتج</small></span></button>'; }).join('') + '</div><div class="grid" style="margin-top:14px">' +
       (list.length ? list.map(card).join('') : cres.length ? '' : '<div class="panel" style="grid-column:1/-1;text-align:center"><h3>لا توجد منتجات مطابقة</h3><p class="mut">جرّب كلمة بحث أخرى، أو امسح الفلاتر لعرض كل المنتجات.</p><button data-act="clear">مسح الفلاتر</button></div>') + '</div></section>';
     app.innerHTML = h;
+    lazyBg();
   }
   var M = null, cyc = null;
   function cycStop() { if (!cyc) return; clearInterval(cyc.t); cyc.el.style.backgroundImage = "url('" + cyc.el.dataset.base + "')"; cyc = null; }
@@ -217,7 +234,7 @@
       '<div class="pp-sel" id="ppsel" hidden></div></div>' +
       shareMenu(p) + '</header>');
     html.push('<div class="pp-grid"><div class="pp-media"><div class="img zoomable" id="gm" data-act="zoomimg" title="تكبير" style="' + bg(heroImg(p)) + '"></div>' +
-      (!p.has_colors && p.images.length > 1 ? '<div class="gal">' + p.images.map(function (u, i) { return '<div class="th' + (i ? '' : ' on') + '" data-act="gal" data-i="' + i + '" style="' + bg(u) + '"></div>'; }).join('') + '</div>' : '') + '</div>');
+      (!p.has_colors && p.images.length > 1 ? '<div class="gal">' + p.images.map(function (u, i) { return '<div class="th' + (i ? '' : ' on') + '" data-act="gal" data-i="' + i + '" data-lbg="' + esc(u) + '"></div>'; }).join('') + '</div>' : '') + '</div>');
     html.push('<div class="pp-buy"><div class="pp-sec"><h2>الأسعار</h2><div id="tt"></div></div>' +
       (p.has_colors ? (p.color_ids.length ? '<div class="pp-sec"><h2>الألوان المتاحة</h2><input id="cq" placeholder="ابحث باسم اللون أو رقمه…"><div class="sw" id="sw" style="margin-top:8px"></div></div>' : '<p class="err">لا توجد ألوان متاحة لهذا المنتج حالياً.</p>') : '') +
       '<div id="ms"></div></div></div>');
@@ -225,7 +242,7 @@
       (specs ? '<div><h2>المواصفات</h2><table class="spec">' + specs + '</table></div>' : '') + '</section>');
     html.push('<div id="px"></div></div>');
     app.innerHTML = html.join('');
-    mColors(); mSel(); sheetExtras(p);
+    mColors(); mSel(); sheetExtras(p); lazyBg();
   }
   function shareMenu(p) {
     var url = shareUrl(p), txt = p.name + ' — برايت للخيوط';
@@ -289,10 +306,11 @@
       var chip = (c.t && !c.oos ? '<button type="button" class="zb" data-act="zoomc" data-id="' + c.id + '" aria-label="تكبير الصورة">⤢</button>' : '') +
         (!c.oos ? '<button type="button" class="pb' + palOn + '" data-pal="' + M.p.id + ':' + c.id + '" aria-label="لوحة الألوان">' + (window.BRico || '+') + '</button>' : '');
       return '<div class="s' + (n ? ' on' : '') + (c.oos ? ' oos' : '') + '"' + (c.oos ? ' data-miss="' + M.p.id + ':' + c.id + '" role="button"' : ' data-act="pick" data-id="' + c.id + '"') + '>' +
-        '<i' + (c.t ? '' : ' class="ph"') + ' style="' + esc(cbg(c) + '!important') + '">' + chip + '</i>' +
+        '<i' + (c.t ? ' data-lbg="' + esc(c.t) + '"' : ' class="ph"') + ' style="' + esc('background:' + c.hex + '!important;background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important') + '">' + chip + '</i>' +
         '<span class="cd">' + esc(c.code) + '</span>' +
         (c.oos ? '<span class="ox">غير متوفر ›</span>' : (n ? '<span class="mini"><button type="button" data-act="mdec" data-k="' + c.id + '" aria-label="إنقاص">−</button><b>' + n + '</b><button type="button" data-act="minc" data-k="' + c.id + '" aria-label="زيادة">+</button></span>' : (c.name ? '<span class="cn">' + esc(c.name) + '</span>' : ''))) + '</div>';
     }).join('') || '<span class="mut">لا توجد ألوان مطابقة.</span>';
+    lazyBg();
   }
   function step(kind, key, n) { return '<span class="step"><button class="g sm" data-act="' + kind + 'dec" data-k="' + esc(key) + '" aria-label="إنقاص">−</button><input type="number" min="0" value="' + n + '" data-act="' + kind + 'set" data-k="' + esc(key) + '" aria-label="الكمية"><button class="g sm" data-act="' + kind + 'inc" data-k="' + esc(key) + '" aria-label="زيادة">+</button></span>'; }
   function mSel() {
@@ -765,7 +783,7 @@
   });
   var aqT;
   document.addEventListener('input', function (e) {
-    if (e.target.id === 'cq') { M.q = e.target.value; mColors(); }
+    if (e.target.id === 'cq') { var v = e.target.value; clearTimeout(window.__cqT); window.__cqT = setTimeout(function () { M.q = v; mColors(); }, 130); }
     else if (e.target.id === 'aq') { S.A.aq = e.target.value; clearTimeout(aqT); aqT = setTimeout(function () { aAudit($('#abody')); $('#aq') && $('#aq').focus(); }, 400); }
   });
   document.addEventListener('submit', function (e) {
@@ -802,7 +820,7 @@
     else if (fm.id === 'of') { S.A.f = d; aOrders($('#abody')); }
     else if (fm.id === 'rf') { S.A.rep = d; aReports($('#abody')); }
   });
-  $('#q').addEventListener('input', function () { if (location.hash && location.hash !== '#/') location.hash = '#/'; else shop(); });
+  $('#q').addEventListener('input', function () { clearTimeout(window.__qT); window.__qT = setTimeout(function () { if (location.hash && location.hash !== '#/') location.hash = '#/'; else shop(); }, 180); });
   $('#modal').addEventListener('click', function (e) { if (e.target.id === 'modal') closeModal(); });
   document.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('.share-wrap')) closeShare(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.act === 'open') openProduct(e.target.dataset.id); if (e.key === 'Escape') closeModal(); });
