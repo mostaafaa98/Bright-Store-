@@ -602,7 +602,7 @@ app.get('/api/admin/stats', auth, can(), (req, res) => {
 });
 app.get('/api/admin/audit', auth, can('audit'), (req, res) => {
   const s = `%${str(req.query.q, 40)}%`;
-  res.json(db.prepare("SELECT id,datetime(at,'localtime') at,who,action,product,detail FROM audit_log WHERE product LIKE ? OR detail LIKE ? ORDER BY id DESC LIMIT 300").all(s, s));
+  res.json(db.prepare("SELECT id,datetime(at,'localtime') at,who,action,product,detail FROM audit_log WHERE product LIKE ? OR detail LIKE ? ORDER BY at DESC, id DESC LIMIT 300").all(s, s));
 });
 app.get('/api/admin/backup', auth, can('settings'), wrap(async (req, res) => {
   const f = path.join(os.tmpdir(), 'bk-' + Date.now() + '.db'); await db.backup(f);
@@ -748,7 +748,7 @@ app.post('/api/admin/notify-alerts/seen', auth, can('orders'), wrap((req, res) =
 }));
 app.get('/api/admin/orders', auth, can('orders'), wrap(async (req, res) => {
   const f = orderFilter(req.query), xl = req.query.format === 'xlsx';
-  const list = db.prepare(`SELECT o.*,datetime(o.created_at,'localtime') local_at FROM orders o WHERE ${f.w} ORDER BY o.id DESC LIMIT ${xl ? 5000 : 300}`).all(...f.a)
+  const list = db.prepare(`SELECT o.*,datetime(o.created_at,'localtime') local_at FROM orders o WHERE ${f.w} ORDER BY o.created_at DESC, o.id DESC LIMIT ${xl ? 5000 : 300}`).all(...f.a)
     .map(o => { const { token, ...r } = o; return { ...r, items: itemsOfA(o.id) }; });
   if (!xl) return res.json(list);
   await sendXlsx(res, 'orders', 'الطلبات', [['رقم', 8], ['التاريخ', 18], ['العميل', 20], ['الهاتف', 15], ['المحافظة', 14], ['المنطقة', 14], ['العنوان', 30], ['الأصناف', 50], ['المنتجات', 12], ['الشحن', 10], ['الإجمالي', 12], ['الدفع', 14], ['حالة الدفع', 16], ['حالة الطلب', 14], ['مرجع الدفع', 18], ['ملاحظات', 24]],
