@@ -125,20 +125,31 @@ const tgCfg = () => { const s = settings(); return { tok: s.telegram_token || pr
 const tgApi = (tok, m) => `${process.env.TELEGRAM_API_BASE || 'https://api.telegram.org'}/bot${tok}/${m}`;
 async function tgCall(m, body, timeout = 8000) {
   const { tok } = tgCfg(); if (!tok) return null;
-  try { const r = await fetch(tgApi(tok, m), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) }); return r.ok ? await r.json() : null; }
-  catch (e) { console.error('telegram', m, e.message); return null; }
+  try {
+    const r = await fetch(tgApi(tok, m), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
+    if (r.ok) return await r.json();
+    let why = 'HTTP ' + r.status;
+    try { const j = await r.json(); why += ' ' + (j.description || ''); } catch (e) { }
+    console.error('telegram', m, 'failed:', why);
+    return null;
+  } catch (e) { console.error('telegram', m, e.message); return null; }
 }
 async function notify(text, reply_markup) {
-  const { tok, chat } = tgCfg(); if (!tok || !chat) return false;
+  const { tok, chat } = tgCfg(); if (!tok || !chat) { console.error('telegram: no token or chat configured'); return false; }
   const b = { chat_id: chat, text }; if (reply_markup) b.reply_markup = reply_markup;
-  return !!(await tgCall('sendMessage', b, 6000));
+  let ok = !!(await tgCall('sendMessage', b, 6000));
+  if (!ok) { await new Promise(r => setTimeout(r, 1500)); ok = !!(await tgCall('sendMessage', b, 6000)); }
+  if (!ok) console.error('telegram: order notification could not be delivered');
+  return ok;
 }
 async function notifyPdf(buf, filename, caption) {
   const { tok, chat } = tgCfg(); if (!tok || !chat) return false;
   try {
     const f = new FormData(); f.append('chat_id', String(chat)); if (caption) f.append('caption', caption);
     f.append('document', new Blob([buf], { type: 'application/pdf' }), filename);
-    const r = await fetch(tgApi(tok, 'sendDocument'), { method: 'POST', body: f, signal: AbortSignal.timeout(20000) }); return r.ok;
+    const r = await fetch(tgApi(tok, 'sendDocument'), { method: 'POST', body: f, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) { let why = 'HTTP ' + r.status; try { const j = await r.json(); why += ' ' + (j.description || ''); } catch (e) { } console.error('telegram sendDocument failed:', why); }
+    return r.ok;
   } catch (e) { console.error('telegram pdf', e.message); return false; }
 }
 const payKb = (id, st) => ({ inline_keyboard: st === 'paid'
@@ -634,7 +645,12 @@ app.post('/api/orders', orderLimiter, optAuth, wrap((req, res) => {
   parts.push(part + '\n' + foot);
   const label = i => short(i.name) + (i.color ? ' - ' + i.color : '');
   (async () => {
-    for (let k = 0; k < parts.length; k++) await notify(parts[k], k === parts.length - 1 ? payKb(r.id, 'pending') : undefined);
+    let delivered = true;
+    for (let k = 0; k < parts.length; k++) {
+      const ok = await notify(parts[k], k === parts.length - 1 ? payKb(r.id, 'pending') : undefined);
+      if (!ok) delivered = false;
+    }
+    try { audit('النظام', 'notify', { id: null, name: 'طلب #' + r.id }, delivered ? 'إشعار تليجرام: تم الإرسال' : 'إشعار تليجرام: فشل الإرسال'); } catch (e) { }
     try { const buf = await orderPdf({ title: `${info.name} - طلب #${r.id}`, rows: orows.map(i => ({ label: label(i), qty: i.qty })) }); await notifyPdf(buf, `order-${r.id}.pdf`, `طلب #${r.id} - ${info.name}`); } catch (e) { console.error('pdf', e.message); }
   })();
   res.json({ orderId: r.id, sub: r.sub, shipping: r.ship, total: r.total, payment: method, token: r.token, items: orows });
