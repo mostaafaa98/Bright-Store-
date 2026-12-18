@@ -429,7 +429,77 @@
   function can(p) { return !!S.user && (S.user.role === 'admin' || (S.user.perms || []).indexOf(p) > -1); }
   function tabOk(k) { return k === 'home' || (k === 'users' ? S.user && S.user.role === 'admin' : can(k)); }
   var TAB_IC = { users: 'user', home: 'grid', products: 'box', colors: 'palette', orders: 'list', projects: 'palette', reports: 'chart', audit: 'clock', settings: 'gear' };
-  function side() { return Object.keys(TABS).filter(tabOk).map(function (k) { return '<button class="sl' + (S.A.tab === k ? ' on' : '') + '" data-act="tab" data-v="' + k + '">' + ic(TAB_IC[k]) + '<span>' + TABS[k] + '</span></button>'; }).join(''); }
+  // دول المعاينة: مصر = العرض الطبيعي، والباقي بيعرض الموقع كزائر من البلد دي (عملة + لغة + أسعار)
+  var PVL = [['', 'طبيعي (حسب البلد)'], ['SA', 'السعودية'], ['AE', 'الإمارات'], ['KW', 'الكويت'], ['QA', 'قطر'], ['BH', 'البحرين'], ['OM', 'عمان'], ['JO', 'الأردن'], ['LB', 'لبنان'], ['IQ', 'العراق'], ['MA', 'المغرب'], ['DZ', 'الجزائر'], ['TN', 'تونس'], ['LY', 'ليبيا'], ['SD', 'السودان'], ['TR', 'تركيا'], ['US', 'الولايات المتحدة'], ['GB', 'المملكة المتحدة'], ['DE', 'ألمانيا'], ['FR', 'فرنسا'], ['ES', 'إسبانيا'], ['IT', 'إيطاليا'], ['NL', 'هولندا'], ['SE', 'السويد'], ['CH', 'سويسرا'], ['IN', 'الهند'], ['PK', 'باكستان'], ['CN', 'الصين'], ['JP', 'اليابان'], ['RU', 'روسيا'], ['BR', 'البرازيل'], ['CA', 'كندا'], ['AU', 'أستراليا'], ['ZA', 'جنوب أفريقيا'], ['NG', 'نيجيريا'], ['KE', 'كينيا']];
+  function pvName(c) { for (var i = 0; i < PVL.length; i++) if (PVL[i][0] === c) return PVL[i][1]; return c; }
+  function pvBox() {
+    if (!S.user || S.user.role !== 'admin') return '';
+    var cur = (S.geo && S.geo.pv) || '';
+    return '<div class="pvbox"><label>معاينة كزائر من</label><select id="pvsel">' + PVL.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === cur ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>' + (cur ? '<button type="button" class="g sm" data-act="pvoff">رجوع للعرض الطبيعي</button>' : '') + '<small class="mut">بتتغير على متصفحك إنت بس، ومحدش تاني بيتأثر.</small></div>';
+  }
+  function side() { return Object.keys(TABS).filter(tabOk).map(function (k) { return '<button class="sl' + (S.A.tab === k ? ' on' : '') + '" data-act="tab" data-v="' + k + '">' + ic(TAB_IC[k]) + '<span>' + TABS[k] + '</span></button>'; }).join('') + pvBox(); }
+  function pvSet(c) {
+    api('/admin/preview', { method: 'POST', body: { country: c } }).then(function () { location.reload(); }).catch(function (x) { toast(x.message); });
+  }
+  function dlgOpen(title, html) {
+    var el = $('#dlg');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'dlg'; el.className = 'ov';
+      el.innerHTML = '<div class="sheet dlgs"><div class="sh-head"><h3 id="dlgt" style="margin:0"></h3><button type="button" class="ib g" data-act="dlgx" aria-label="إغلاق">✕</button></div><div id="dlgb" class="dlgb"></div></div>';
+      document.body.appendChild(el);
+      el.addEventListener('click', function (e) { if (e.target === el) dlgClose(); });
+    }
+    $('#dlgt').textContent = title; $('#dlgb').innerHTML = html;
+    el.hidden = false; document.documentElement.classList.add('lock');
+  }
+  function dlgClose() { var el = $('#dlg'); if (el) el.hidden = true; document.documentElement.classList.remove('lock'); }
+  function orderById(id) { return (S.A.os || []).filter(function (x) { return x.id === Number(id); })[0]; }
+  function oEditDlg(id) {
+    var o = orderById(id); if (!o) return;
+    var zs = (S.cfg.zones || []).map(function (z) { return z.name; });
+    var optsOf = function (obj, cur) { return Object.keys(obj).map(function (k) { return '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + obj[k] + '</option>'; }).join(''); };
+    var h = '<form id="oef">' +
+      '<div class="row"><div><label>الاسم</label><input name="name" value="' + esc(o.name) + '" maxlength="80" required></div>' +
+      '<div><label>الهاتف</label><input name="phone" value="' + esc(o.phone) + '" dir="ltr" maxlength="30" required></div></div>' +
+      '<div class="row"><div><label>المحافظة</label><select name="governorate">' + zs.map(function (z) { return '<option' + (z === o.governorate ? ' selected' : '') + '>' + esc(z) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>المنطقة</label><input name="area" value="' + esc(o.area || '') + '" maxlength="80"></div></div>' +
+      '<label>العنوان</label><textarea name="address" maxlength="300" style="min-height:64px">' + esc(o.address || '') + '</textarea>' +
+      '<label>ملاحظات</label><input name="note" value="' + esc(o.note || '') + '" maxlength="300">' +
+      '<div class="row"><div><label>حالة الطلب</label><select name="status">' + optsOf(ST, o.status) + '</select></div>' +
+      '<div><label>حالة الدفع</label><select name="payment_status">' + optsOf(PS, o.payment_status) + '</select></div></div>' +
+      '<label>رقم / مرجع الدفع</label><input name="payment_ref" value="' + esc(o.payment_ref || '') + '" dir="ltr" maxlength="100">' +
+      '<h4 style="margin:16px 0 6px">الكميات</h4>' +
+      o.items.map(function (i) { return '<div class="orow"><div>' + esc(i.name) + (i.color ? ' <span class="mut">[' + esc(i.color) + ']</span>' : '') + '<br><span class="mut">' + egp(i.price_cents) + ' للوحدة</span></div><div><input type="number" min="1" max="100000" name="q' + i.id + '" value="' + i.qty + '" dir="ltr"></div></div>'; }).join('') +
+      '<div class="sum"><div class="tot"><span>الإجمالي الحالي</span><span>' + egp(o.total_cents) + '</span></div></div>' +
+      '<p style="margin:12px 0 0"><button type="submit">حفظ التعديلات</button> <button type="button" class="g" data-act="dlgx">إلغاء</button></p></form>';
+    dlgOpen('تعديل الطلب #' + o.id, h);
+    $('#oef').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var fd = new FormData(e.target);
+      var body = { name: fd.get('name'), phone: fd.get('phone'), governorate: fd.get('governorate'), area: fd.get('area'), address: fd.get('address'), note: fd.get('note'), payment_ref: fd.get('payment_ref'), status: fd.get('status'), payment_status: fd.get('payment_status'), items: o.items.map(function (i) { return { id: i.id, qty: Number(fd.get('q' + i.id)) }; }) };
+      api('/admin/orders/' + o.id, { method: 'PATCH', body: body }).then(function (r) {
+        dlgClose(); toast(r.total_cents !== o.total_cents ? 'تم الحفظ — الإجمالي بقى ' + egp(r.total_cents) : 'تم حفظ التعديلات'); aOrders($('#abody'));
+      }).catch(function (x) { toast(x.message); });
+    });
+  }
+  function oDelDlg(id) {
+    var o = orderById(id); if (!o) return;
+    var h = '<p style="margin:0 0 6px">هتحذف <b>الطلب #' + o.id + '</b> — <b>' + esc(o.name) + '</b> <span class="mut" dir="ltr">' + esc(o.phone) + '</span></p>' +
+      '<p class="mut" style="margin:0 0 10px">' + egp(o.total_cents) + ' · ' + (ST[o.status] || o.status) + ' · ' + (PS[o.payment_status] || o.payment_status) + ' · ' + esc(o.local_at || o.created_at || '') + '</p>' +
+      '<p class="mut">الحذف نهائي. هيتكتب سطر في سجل التعديلات بكل بيانات الطلب قبل الحذف، والمخزون اللي الطلب خصمه هيرجع.</p>' +
+      '<label>اكتب رقم الطلب <b>' + o.id + '</b> للتأكيد</label><input id="delc" inputmode="numeric" dir="ltr" autocomplete="off" style="max-width:160px">' +
+      '<p style="margin:14px 0 0"><button type="button" id="delgo" class="danger" disabled>حذف الطلب نهائياً</button> <button type="button" class="g" data-act="dlgx">إلغاء</button></p>';
+    dlgOpen('تأكيد الحذف', h);
+    var inp = $('#delc'), go = $('#delgo');
+    inp.addEventListener('input', function () { go.disabled = inp.value.trim() !== String(o.id); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !go.disabled) go.click(); });
+    go.addEventListener('click', function () {
+      if (inp.value.trim() !== String(o.id)) return;
+      go.disabled = true;
+      api('/admin/orders/' + o.id, { method: 'DELETE', body: { confirm: o.id } }).then(function () { dlgClose(); toast('تم حذف الطلب #' + o.id); aOrders($('#abody')); }).catch(function (x) { go.disabled = false; toast(x.message); });
+    });
+    inp.focus();
+  }
   function adminView() {
     if (!S.user || (S.user.role !== 'admin' && S.user.role !== 'staff')) { location.hash = '#/'; return; }
     if (!tabOk(S.A.tab)) S.A.tab = 'home';
@@ -551,10 +621,13 @@
   function opts(obj, cur, all) { return '<option value="">' + all + '</option>' + Object.keys(obj).map(function (x) { return '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + obj[x] + '</option>'; }).join(''); }
   function aOrders(b) {
     var F = S.A.f, zs = {}; S.cfg.zones.forEach(function (z) { zs[z.name] = z.name; });
-    api('/admin/orders?' + qs(F)).then(function (os) {
-      b.innerHTML = '<form class="panel" id="of"><div class="flt"><div><label>من</label><input type="date" name="from" value="' + esc(F.from || '') + '"></div><div><label>إلى</label><input type="date" name="to" value="' + esc(F.to || '') + '"></div><div><label>المحافظة</label><select name="governorate">' + opts(zs, F.governorate, 'الكل') + '</select></div><div><label>حالة الطلب</label><select name="status">' + opts(ST, F.status, 'الكل') + '</select></div><div><label>حالة الدفع</label><select name="payment_status">' + opts(PS, F.payment_status, 'الكل') + '</select></div><div><label>طريقة الدفع</label><select name="payment_method">' + opts(PM, F.payment_method, 'الكل') + '</select></div><div><label>بحث (اسم/هاتف/رقم)</label><input name="q" value="' + esc(F.q || '') + '"></div><button>تطبيق</button><button type="button" class="g" data-act="oreset">مسح</button><button type="button" data-act="oxlsx" style="background:#15803d">تصدير Excel</button></div></form>' +
+    Promise.all([api('/admin/orders?' + qs(F)), api('/admin/notify-alerts').catch(function () { return []; })]).then(function (R) {
+      var os = R[0], al = R[1] || [];
+      S.A.os = os;
+      var banner = al.length ? '<div class="panel nfail"><h3>⚠ إشعار تليجرام لطلب لم يوصل</h3>' + al.map(function (a) { return '<div class="nrow"><b>طلب #' + a.order_id + '</b> <span class="mut">' + esc(a.reason || '') + ' · ' + esc(a.at || '') + '</span></div>'; }).join('') + '<p style="margin:10px 0 0"><button type="button" class="g sm" data-act="nclear">تم الاطلاع</button></p></div>' : '';
+      b.innerHTML = banner + '<form class="panel" id="of"><div class="flt"><div><label>من</label><input type="date" name="from" value="' + esc(F.from || '') + '"></div><div><label>إلى</label><input type="date" name="to" value="' + esc(F.to || '') + '"></div><div><label>المحافظة</label><select name="governorate">' + opts(zs, F.governorate, 'الكل') + '</select></div><div><label>حالة الطلب</label><select name="status">' + opts(ST, F.status, 'الكل') + '</select></div><div><label>حالة الدفع</label><select name="payment_status">' + opts(PS, F.payment_status, 'الكل') + '</select></div><div><label>طريقة الدفع</label><select name="payment_method">' + opts(PM, F.payment_method, 'الكل') + '</select></div><div><label>بحث (اسم/هاتف/رقم)</label><input name="q" value="' + esc(F.q || '') + '"></div><button>تطبيق</button><button type="button" class="g" data-act="oreset">مسح</button><button type="button" data-act="oxlsx" style="background:#15803d">تصدير Excel</button></div></form>' +
         '<div class="panel scroll"><h3>الطلبات (' + os.length + ')</h3>' + (can('orders_delete') && os.some(function (o) { return o.status === 'cancelled'; }) ? '<button type="button" class="g sm" data-act="opurge">🗑 حذف كل الطلبات الملغاة</button>' : '') + '<table><tr><th>#</th><th>العميل</th><th>الأصناف</th><th>الإجمالي</th><th>الدفع</th><th>الحالة</th></tr>' + os.map(function (o) {
-          return '<tr><td>' + o.id + '<br><span class="mut">' + esc(o.local_at) + '</span></td><td>' + esc(o.name) + '<br><span class="mut">' + esc(o.phone) + '<br>' + esc(o.governorate) + (o.area ? ' / ' + esc(o.area) : '') + '<br>' + esc(o.address) + (o.note ? '<br>📝 ' + esc(o.note) : '') + '</span></td><td>' + o.items.map(function (i) { return esc(i.name) + (i.color ? ' [' + esc(i.color) + ']' : '') + ' ×' + i.qty; }).join('<br>') + '</td><td>' + egp(o.total_cents) + '</td><td>' + PM[o.payment_method] + '<br>' + sel(PS, o.payment_status, o.id, 'payment_status') + (o.payment_ref ? '<br><span class="mut">مرجع: ' + esc(o.payment_ref) + '</span>' : '') + '</td><td>' + sel(ST, o.status, o.id, 'status') + (o.status === 'cancelled' && can('orders_delete') ? '<br><button type="button" class="g sm" data-act="odel" data-id="' + o.id + '">🗑 حذف الطلب</button>' : '') + '</td></tr>';
+          return '<tr><td>' + o.id + '<br><span class="mut">' + esc(o.local_at) + '</span><br><button type="button" class="g sm" data-act="oedit" data-id="' + o.id + '">تعديل</button></td><td>' + esc(o.name) + '<br><span class="mut">' + esc(o.phone) + '<br>' + esc(o.governorate) + (o.area ? ' / ' + esc(o.area) : '') + '<br>' + esc(o.address) + (o.note ? '<br>📝 ' + esc(o.note) : '') + '</span></td><td>' + o.items.map(function (i) { return esc(i.name) + (i.color ? ' [' + esc(i.color) + ']' : '') + ' ×' + i.qty; }).join('<br>') + '</td><td>' + egp(o.total_cents) + '</td><td>' + PM[o.payment_method] + '<br>' + sel(PS, o.payment_status, o.id, 'payment_status') + (o.payment_ref ? '<br><span class="mut">مرجع: ' + esc(o.payment_ref) + '</span>' : '') + '</td><td>' + sel(ST, o.status, o.id, 'status') + (can('orders_delete') && (S.user.role === 'admin' || o.status === 'cancelled') ? '<br><button type="button" class="g sm" data-act="odel" data-id="' + o.id + '">حذف الطلب</button>' : '') + '</td></tr>';
         }).join('') + '</table></div>';
     });
   }
@@ -727,7 +800,11 @@
     else if (a === 'pst') { S.A.pst = t.dataset.v; aProjects($('#abody')); }
     else if (a === 'papprove' || a === 'preject') { api('/admin/projects/' + id, { method: 'PATCH', body: { status: a === 'papprove' ? 'approved' : 'rejected' } }).then(function () { toast(a === 'papprove' ? 'تم النشر' : 'تم الرفض'); aProjects($('#abody')); }).catch(function (x) { toast(x.message); }); }
     else if (a === 'pdel') { if (confirm('حذف الصورة نهائياً؟')) api('/admin/projects/' + id, { method: 'DELETE' }).then(function () { toast('تم الحذف'); aProjects($('#abody')); }).catch(function (x) { toast(x.message); }); }
-    else if (a === 'odel') { if (confirm('حذف الطلب #' + id + ' نهائياً؟')) api('/admin/orders/' + id, { method: 'DELETE' }).then(function () { toast('تم حذف الطلب'); aOrders($('#abody')); }).catch(function (x) { toast(x.message); }); }
+    else if (a === 'odel') oDelDlg(id);
+    else if (a === 'oedit') oEditDlg(id);
+    else if (a === 'dlgx') dlgClose();
+    else if (a === 'pvoff') pvSet('');
+    else if (a === 'nclear') api('/admin/notify-alerts/seen', { method: 'POST', body: {} }).then(function () { aOrders($('#abody')); }).catch(function (x) { toast(x.message); });
     else if (a === 'opurge') { if (confirm('حذف كل الطلبات الملغاة نهائياً؟ لا يمكن التراجع.')) api('/admin/orders/purge-cancelled', { method: 'POST', body: {} }).then(function (r) { toast('تم حذف ' + r.deleted + ' طلب'); aOrders($('#abody')); }).catch(function (x) { toast(x.message); }); }
     else if (a === 'utoggle') api('/admin/users/' + id, { method: 'PATCH', body: { active: t.dataset.v === '1' } }).then(function () { aUsers($('#abody')); }).catch(function (x) { toast(x.message); });
     else if (a === 'upass') { var np = prompt('كلمة المرور الجديدة (8 أحرف على الأقل)'); if (np) api('/admin/users/' + id, { method: 'PATCH', body: { password: np } }).then(function () { toast('تم تغيير كلمة المرور'); }).catch(function (x) { toast(x.message); }); }
@@ -852,13 +929,20 @@
     $('#instno').onclick = function () { localStorage.setItem('noinstall', '1'); b.remove(); setIH(); };
   });
 
+  function pvBar(c) {
+    var el = document.getElementById('pvbar');
+    if (!el) { el = document.createElement('div'); el.id = 'pvbar'; el.className = 'pvbar'; document.body.insertBefore(el, document.body.firstChild); }
+    el.innerHTML = '<span>معاينة كزائر من <b>' + esc(pvName(c)) + '</b> — الأسعار ' + esc((S.geo && S.geo.cur) || '') + '</span><button type="button" class="g sm" data-act="pvoff">رجوع للعرض الطبيعي</button>';
+    el.hidden = false;
+  }
+  document.addEventListener('change', function (e) { if (e.target && e.target.id === 'pvsel') pvSet(e.target.value); });
   function footer() {
     var c = S.cfg; $('#foot').innerHTML = '<div class="ft"><div><img class="flogo" src="/img/logo.png" alt="Bright" width="70" height="79"><b style="color:#fff;font-size:17px">' + esc(c.shop) + '</b><p>مصنع مصري لخيوط القطن والبوليستر: كوتن بارليه، كروشيه، تطريز، مكرمية وخيوط حياكة. نبيع بالقطعة وبالجملة.</p></div><div><h4>تواصل معنا</h4>' + '<p>العنوان: المنطقة الصناعية الثالثة، السادس من أكتوبر، الجيزة، مصر</p>' + (c.whatsapp ? '<p>اتصال وواتساب: <bdi dir="ltr">0' + esc(String(c.whatsapp).slice(2)) + '</bdi></p><p class="fsoc"><a href="tel:+' + esc(c.whatsapp) + '">' + ic('phone') + '<span>اتصال</span></a><a target="_blank" rel="noopener" href="https://wa.me/' + esc(c.whatsapp) + '">' + ic('chat') + '<span>واتساب</span></a></p>' : '') + '<p class="fsoc"><a target="_blank" rel="noopener" href="' + IG + '">' + SI.ig + '<span>انستجرام</span></a><a target="_blank" rel="noopener" href="' + FB + '">' + SI.fb + '<span>فيسبوك</span></a></p><small>© ' + new Date().getFullYear() + ' ' + esc(c.shop) + '</small></div></div>';
   }
   app.innerHTML = '<div class="grid">' + new Array(8).join('<div class="sk"></div>') + '</div>';
   Promise.all([
     api('/config').then(function (c) { S.cfg = c; $('#shopname').textContent = c.shop; document.title = document.documentElement.lang === 'en' ? 'Bright Yarns' : (c.shop + ' · Bright Yarns'); footer(); if (c.whatsapp) { var w = $('#wa'); w.href = 'https://wa.me/' + c.whatsapp; w.innerHTML = SI.wa; w.hidden = false; } }),
-    api('/geo').then(function (g) { S.geo = g || { eg: true }; }).catch(function () { S.geo = { eg: true }; }),
+    api('/geo').then(function (g) { S.geo = g || { eg: true }; if (g && g.pv) pvBar(g.pv); }).catch(function () { S.geo = { eg: true }; }),
     api('/products').then(function (p) { S.products = p; window.BR = { products: p }; }), api('/colors').then(function (c) { S.colors = c; }),
     S.token ? api('/me').then(function (r) { S.user = r.user; }).catch(function () {}) : 0
   ]).then(function () { nav(); route(); }).catch(function (e) { app.textContent = 'تعذر تحميل المتجر: ' + e.message; });

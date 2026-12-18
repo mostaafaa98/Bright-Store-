@@ -56,13 +56,15 @@ const curSym = c => SYM[c] || (c + ' ');
 // Arabic for Egypt and the Arab countries; English everywhere else. A manual choice is kept in a cookie.
 const AR_COUNTRIES = new Set(['EG', 'SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'JO', 'LB', 'IQ', 'MA', 'DZ', 'TN', 'LY', 'SD', 'YE', 'PS', 'SY', 'MR', 'KM', 'DJ', 'SO']);
 function langFor(req) {
+  const pv = pvCountry(req);
+  if (pv) return AR_COUNTRIES.has(pv) ? 'ar' : 'en';
   const ck = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('bg_lang='));
   const manual = ck ? ck.slice(8).trim() : '';
   if (manual === 'ar' || manual === 'en') return manual;
   return AR_COUNTRIES.has(visitorGeo(req).country) ? 'ar' : 'en';
 }
 const withLang = (html, lang) => lang === 'en' ? html.replace('<html lang="ar" dir="rtl">', '<html lang="en" dir="ltr">') : html;
-const geoOf = (country, test) => ({ country, test, eg: country === 'EG', cur: country === 'EG' ? 'EGP' : (CUR_BY_COUNTRY[country] || 'USD') });
+const geoOf = (country, test, pv) => ({ country, test, pv: !!pv, eg: country === 'EG', cur: country === 'EG' ? 'EGP' : (CUR_BY_COUNTRY[country] || 'USD') });
 // Exchange rates from a free keyless source, refreshed once an hour in the background and kept in memory.
 // Visitors never trigger a request per visit: a stale cache starts one refresh and keeps serving the last rates.
 let fxCache = { at: 0, rates: null, srcDate: null }, fxBusy = null;
@@ -100,6 +102,19 @@ function localPrice(egpCents, rates, cur) {
 // Search engines and link-preview crawlers get the default (Egyptian) version, so the indexed page and the
 // WhatsApp/Facebook preview always match the shop's primary market instead of the crawler's own location.
 const CRAWLER_UA = /Googlebot|bingbot|YandexBot|DuckDuckBot|Baiduspider|Applebot|facebookexternalhit|WhatsApp|Twitterbot|Slackbot|LinkedInBot|TelegramBot|Discordbot|AhrefsBot|SemrushBot/i;
+// معاينة كبلد: كوكي موقّع من السيرفر، بيتحط من الداشبورد للأدمن بس. بيأثر على متصفح الأدمن نفسه
+// وعلى عرض الموقع له (عملة + لغة + أسعار) من غير ما يلمس أي زائر تاني، ومش بيمر في أي لينك.
+const pvSig = c => crypto.createHmac('sha256', SECRET).update('pv|' + c).digest('hex').slice(0, 24);
+function pvCountry(req) {
+  const ck = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('bg_pv='));
+  if (!ck) return '';
+  let v = ''; try { v = decodeURIComponent(ck.slice(6)); } catch (e) { return ''; }
+  const i = v.indexOf('.'); if (i < 1) return '';
+  const c = v.slice(0, i), sig = v.slice(i + 1);
+  if (!/^[A-Z]{2}$/.test(c)) return '';
+  const a = Buffer.from(pvSig(c)), b = Buffer.from(sig);
+  return a.length === b.length && crypto.timingSafeEqual(a, b) ? c : '';
+}
 function visitorGeo(req) {
   // Test override: request headers only (never a URL parameter, so it cannot leak through links, history or
   // referrers) and only together with the secret stored in the settings table. It changes display only.
@@ -107,6 +122,8 @@ function visitorGeo(req) {
   const key = String(req.headers['x-bright-geo-key'] || '').trim();
   const secret = String(settings().geo_test_key || '');
   if (want && secret && key && key === secret) { console.log('geo: test override used for', want, 'from', req.ip); return geoOf(want, true); }
+  const pv = pvCountry(req);
+  if (pv) return geoOf(pv, false, true);
   if (CRAWLER_UA.test(String(req.headers['user-agent'] || ''))) return geoOf('EG', false);
   const ck = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('bg_geo='));
   const cookieCountry = ck ? ck.slice(7).trim().toUpperCase() : '';
@@ -123,6 +140,7 @@ const audit = (who, action, p, detail) => db.prepare('INSERT INTO audit_log(who,
 // ---------- Telegram ----------
 const tgCfg = () => { const s = settings(); return { tok: s.telegram_token || process.env.TELEGRAM_BOT_TOKEN, chat: s.telegram_chat || process.env.TELEGRAM_CHAT_ID }; };
 const tgApi = (tok, m) => `${process.env.TELEGRAM_API_BASE || 'https://api.telegram.org'}/bot${tok}/${m}`;
+let tgLastErr = '';
 async function tgCall(m, body, timeout = 8000) {
   const { tok } = tgCfg(); if (!tok) return null;
   try {
@@ -130,12 +148,12 @@ async function tgCall(m, body, timeout = 8000) {
     if (r.ok) return await r.json();
     let why = 'HTTP ' + r.status;
     try { const j = await r.json(); why += ' ' + (j.description || ''); } catch (e) { }
-    console.error('telegram', m, 'failed:', why);
+    tgLastErr = why; console.error('telegram', m, 'failed:', why);
     return null;
-  } catch (e) { console.error('telegram', m, e.message); return null; }
+  } catch (e) { tgLastErr = e.message; console.error('telegram', m, e.message); return null; }
 }
 async function notify(text, reply_markup) {
-  const { tok, chat } = tgCfg(); if (!tok || !chat) { console.error('telegram: no token or chat configured'); return false; }
+  const { tok, chat } = tgCfg(); if (!tok || !chat) { tgLastErr = 'التوكن أو معرّف المحادثة غير مضبوط في الإعدادات'; console.error('telegram: no token or chat configured'); return false; }
   const b = { chat_id: chat, text }; if (reply_markup) b.reply_markup = reply_markup;
   let ok = !!(await tgCall('sendMessage', b, 6000));
   if (!ok) { await new Promise(r => setTimeout(r, 1500)); ok = !!(await tgCall('sendMessage', b, 6000)); }
@@ -240,6 +258,7 @@ app.get('/api/geo', wrap(async (req, res) => {
   res.set('Cache-Control', 'private, no-store').set('Vary', 'CF-IPCountry');
   const cur = g.cur, rates = g.eg ? null : await fxRates();
   const body = { eg: g.eg, cur, sym: curSym(cur), rate: rates ? rates[cur] || null : null, rateDate: fxCache.srcDate };
+  if (g.pv) body.pv = g.country;
   res.json(g.test ? Object.assign({ country: g.country }, body) : body);
 }));
 app.get(['/healthz', '/api/health'], (req, res) => { res.set('X-Uptime', String(Math.round(process.uptime()))); res.type('text').send('ok'); });
@@ -515,6 +534,16 @@ app.put('/api/admin/zones', auth, can('settings'), wrap((req, res) => {
   res.json({ ok: true });
 }));
 app.post('/api/admin/telegram/test', auth, can('settings'), wrap(async (req, res) => (await notify('✅ اختبار إشعارات متجر برايت')) ? res.json({ ok: true }) : fail(res, 502, 'تعذر الإرسال — تحقق من التوكن ومعرّف المحادثة')));
+// معاينة كبلد: للأدمن فقط، بتتحفظ في كوكي على متصفحه وبتتشال بزرار الرجوع
+app.get('/api/admin/preview', auth, admin, (req, res) => res.json({ country: pvCountry(req) || '' }));
+app.post('/api/admin/preview', auth, admin, wrap((req, res) => {
+  const c = str(req.body.country, 2).toUpperCase();
+  const sec = req.protocol === 'https' ? '; Secure' : '';
+  if (!c || c === 'EG') { res.setHeader('Set-Cookie', 'bg_pv=; Path=/; Max-Age=0; SameSite=Lax' + sec); return res.json({ country: '' }); }
+  if (!/^[A-Z]{2}$/.test(c) || !CUR_BY_COUNTRY[c]) return fail(res, 400, 'اختر دولة من القائمة');
+  res.setHeader('Set-Cookie', 'bg_pv=' + encodeURIComponent(c + '.' + pvSig(c)) + '; Path=/; HttpOnly; SameSite=Lax' + sec);
+  res.json({ country: c });
+}));
 app.get('/api/admin/stats', auth, can(), (req, res) => {
   const one = sql => db.prepare(sql).get();
   const NC = "status!='cancelled'", THIS_MONTH = "strftime('%Y-%m',created_at,'localtime')=strftime('%Y-%m','now','localtime')";
@@ -650,7 +679,10 @@ app.post('/api/orders', orderLimiter, optAuth, wrap((req, res) => {
       const ok = await notify(parts[k], k === parts.length - 1 ? payKb(r.id, 'pending') : undefined);
       if (!ok) delivered = false;
     }
-    try { audit('النظام', 'notify', { id: null, name: 'طلب #' + r.id }, delivered ? 'إشعار تليجرام: تم الإرسال' : 'إشعار تليجرام: فشل الإرسال'); } catch (e) { }
+    try {
+      audit('النظام', 'notify', { id: null, name: 'طلب #' + r.id }, delivered ? 'إشعار تليجرام: تم الإرسال' : 'إشعار تليجرام: فشل الإرسال');
+      if (!delivered) db.prepare('INSERT INTO notify_alerts(order_id,reason) VALUES(?,?)').run(r.id, tgLastErr || 'سبب غير معروف');
+    } catch (e) { }
     try { const buf = await orderPdf({ title: `${info.name} - طلب #${r.id}`, rows: orows.map(i => ({ label: label(i), qty: i.qty })) }); await notifyPdf(buf, `order-${r.id}.pdf`, `طلب #${r.id} - ${info.name}`); } catch (e) { console.error('pdf', e.message); }
   })();
   res.json({ orderId: r.id, sub: r.sub, shipping: r.ship, total: r.total, payment: method, token: r.token, items: orows });
@@ -701,6 +733,14 @@ async function sendXlsx(res, file, title, cols, rows) {
   await wb.xlsx.write(res); res.end();
 }
 const ST = { new: 'جديد', processing: 'قيد التجهيز', shipped: 'تم الشحن', delivered: 'تم التسليم', cancelled: 'ملغي' }, PS = { pending: 'غير مدفوع', review: 'بانتظار المراجعة', paid: 'مدفوع' }, PM = { cod: 'عند الاستلام', wallet: 'محفظة', instapay: 'إنستا باي' };
+app.get('/api/admin/notify-alerts', auth, can('orders'), (req, res) =>
+  res.json(db.prepare('SELECT id,order_id,reason,at FROM notify_alerts WHERE seen=0 ORDER BY id DESC LIMIT 20').all()));
+app.post('/api/admin/notify-alerts/seen', auth, can('orders'), wrap((req, res) => {
+  const id = Number(req.body.id) || 0;
+  if (id) db.prepare('UPDATE notify_alerts SET seen=1 WHERE id=?').run(id);
+  else db.prepare('UPDATE notify_alerts SET seen=1 WHERE seen=0').run();
+  res.json({ ok: true });
+}));
 app.get('/api/admin/orders', auth, can('orders'), wrap(async (req, res) => {
   const f = orderFilter(req.query), xl = req.query.format === 'xlsx';
   const list = db.prepare(`SELECT o.*,datetime(o.created_at,'localtime') local_at FROM orders o WHERE ${f.w} ORDER BY o.id DESC LIMIT ${xl ? 5000 : 300}`).all(...f.a).map(withItems);
@@ -709,35 +749,118 @@ app.get('/api/admin/orders', auth, can('orders'), wrap(async (req, res) => {
     list.map(o => [o.id, o.local_at, o.name, o.phone, o.governorate, o.area, o.address, o.items.map(i => `${i.name}${i.color ? ' [' + i.color + ']' : ''} ×${i.qty}`).join(' ; '), (o.total_cents - o.shipping_cents) / 100, o.shipping_cents / 100, o.total_cents / 100, PM[o.payment_method], PS[o.payment_status], ST[o.status], o.payment_ref, o.note]));
 }));
 app.patch('/api/admin/orders/:id', auth, can('orders'), wrap((req, res) => {
-  const { status, payment_status: ps } = req.body, id = Number(req.params.id);
+  const id = Number(req.params.id), b = req.body || {};
+  const cur = db.prepare('SELECT * FROM orders WHERE id=?').get(id);
+  if (!cur) return fail(res, 404, 'الطلب غير موجود');
+  const status = b.status, ps = b.payment_status;
   if (status && !ST[status]) return fail(res, 400, 'حالة غير صحيحة');
   if (ps && !PS[ps]) return fail(res, 400, 'حالة دفع غير صحيحة');
+  const LIM = { name: 80, phone: 30, governorate: 40, area: 80, address: 300, note: 300, payment_ref: 100 };
+  const heavy = Object.keys(LIM).some(k => b[k] !== undefined) || Array.isArray(b.items);
+  if (heavy && req.user.role !== 'admin') return fail(res, 403, 'تعديل بيانات الطلب والكميات متاح للمدير فقط');
+  const next = {};
+  if (b.name !== undefined) { const v = str(b.name, 80); if (!v) return fail(res, 400, 'الاسم مطلوب'); next.name = v; }
+  if (b.phone !== undefined) { const v = phoneOf(b.phone); if (!/^\+?\d{10,15}$/.test(v)) return fail(res, 400, 'رقم موبايل غير صحيح'); next.phone = v; }
+  if (b.governorate !== undefined) { const v = str(b.governorate, 40); if (!db.prepare('SELECT 1 FROM zones WHERE name=?').get(v)) return fail(res, 400, 'المحافظة غير معروفة'); next.governorate = v; }
+  for (const k of ['area', 'address', 'note', 'payment_ref']) if (b[k] !== undefined) next[k] = str(b[k], LIM[k]);
+  const s = settings(), LBL = { name: 'الاسم', phone: 'الهاتف', governorate: 'المحافظة', area: 'المنطقة', address: 'العنوان', note: 'الملاحظات', payment_ref: 'مرجع الدفع' };
+  const changed = [];
   db.transaction(() => {
-    const o = db.prepare('SELECT status FROM orders WHERE id=?').get(id); if (!o) return;
-    if (status === 'cancelled' && o.status !== 'cancelled')
+    const sets = [], vals = [];
+    for (const k of Object.keys(next)) if (next[k] !== cur[k]) { sets.push(k + '=?'); vals.push(next[k]); changed.push(LBL[k]); }
+    if (Array.isArray(b.items) && b.items.length) {
+      const rows = db.prepare('SELECT * FROM order_items WHERE order_id=?').all(id);
+      const byId = new Map(rows.map(r => [r.id, r]));
+      for (const it of b.items.slice(0, 200)) {
+        const row = byId.get(Number(it.id)); if (!row) continue;
+        const q = parseInt(it.qty, 10);
+        if (!(q > 0) || q > 100000 || q === row.qty) continue;
+        const d = q - row.qty;
+        let pdec = row.prod_dec || 0, cdec = row.color_dec || 0;
+        const p = db.prepare('SELECT id,name,stock FROM products WHERE id=?').get(row.product_id);
+        const col = row.color_id ? db.prepare('SELECT code,stock FROM colors WHERE id=?').get(row.color_id) : null;
+        if (d > 0) {
+          if (p && p.stock !== null) { const take = Math.min(d, Math.max(0, p.stock)); if (take > 0) { db.prepare('UPDATE products SET stock=stock-? WHERE id=?').run(take, p.id); audit(req.user.name, 'stock', p, `${p.stock} → ${p.stock - take} (تعديل كمية طلب #${id})`); pdec += take; } }
+          if (col && col.stock !== null) { const take = Math.min(d, Math.max(0, col.stock)); if (take > 0) { db.prepare('UPDATE colors SET stock=stock-? WHERE id=?').run(take, row.color_id); audit(req.user.name, 'stock', { id: 0, name: 'لون ' + col.code }, `${col.stock} → ${col.stock - take} (تعديل كمية طلب #${id})`); cdec += take; } }
+        } else {
+          const give = Math.min(-d, pdec);
+          if (give > 0 && p && p.stock !== null) { db.prepare('UPDATE products SET stock=stock+? WHERE id=?').run(give, p.id); audit(req.user.name, 'stock', p, `${p.stock} → ${p.stock + give} (تعديل كمية طلب #${id})`); pdec -= give; }
+          const cgive = Math.min(-d, cdec);
+          if (cgive > 0 && col && col.stock !== null) { db.prepare('UPDATE colors SET stock=stock+? WHERE id=?').run(cgive, row.color_id); audit(req.user.name, 'stock', { id: 0, name: 'لون ' + col.code }, `${col.stock} → ${col.stock + cgive} (تعديل كمية طلب #${id})`); cdec -= cgive; }
+        }
+        db.prepare('UPDATE order_items SET qty=?,prod_dec=?,color_dec=? WHERE id=?').run(q, pdec, cdec, row.id);
+        changed.push(`كمية ${row.name}${row.color ? ' [' + row.color + ']' : ''} ${row.qty}→${q}`);
+      }
+      // الأسعار من جديد حسب شرائح كل منتج، والإجمالي يتغيّر معاها
+      const all = db.prepare('SELECT * FROM order_items WHERE order_id=?').all(id);
+      const per = new Map(); all.forEach(g => per.set(g.product_id, (per.get(g.product_id) || 0) + g.qty));
+      let sub = 0;
+      for (const g of all) {
+        const p = db.prepare('SELECT * FROM products WHERE id=?').get(g.product_id);
+        const u = p ? tier(p, per.get(g.product_id), s) : g.price_cents;
+        if (u !== g.price_cents) db.prepare('UPDATE order_items SET price_cents=? WHERE id=?').run(u, g.id);
+        sub += u * g.qty;
+      }
+      const total = sub + cur.shipping_cents;
+      if (total !== cur.total_cents) {
+        sets.push('total_cents=?'); vals.push(total);
+        audit(req.user.name, 'price', { id: null, name: 'طلب #' + id }, `الإجمالي ${egpAr(cur.total_cents)} → ${egpAr(total)} (تعديل كميات)`);
+      }
+    }
+    if (status === 'cancelled' && cur.status !== 'cancelled') {
       db.prepare('SELECT i.product_id,SUM(COALESCE(i.prod_dec,i.qty)) q,p.name,p.stock FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=? GROUP BY i.product_id').all(id).forEach(i => {
         if (i.stock === null || !i.q) return; db.prepare('UPDATE products SET stock=stock+? WHERE id=?').run(i.q, i.product_id);
         audit(req.user.name, 'stock', { id: i.product_id, name: i.name }, `${i.stock} → ${i.stock + i.q} (إلغاء طلب #${id})`);
       });
-    if (status === 'cancelled' && o.status !== 'cancelled') db.prepare('UPDATE order_items SET prod_dec=0 WHERE order_id=?').run(id);
-    if (status === 'cancelled' && o.status !== 'cancelled')
+      db.prepare('UPDATE order_items SET prod_dec=0 WHERE order_id=?').run(id);
       db.prepare('SELECT id,color_id,color_dec FROM order_items WHERE order_id=? AND color_dec>0 AND color_id IS NOT NULL').all(id).forEach(i => {
         const c = db.prepare('SELECT code,stock FROM colors WHERE id=?').get(i.color_id);
         if (c && c.stock !== null) { db.prepare('UPDATE colors SET stock=stock+? WHERE id=?').run(i.color_dec, i.color_id); audit(req.user.name, 'stock', { id: 0, name: 'لون ' + c.code }, `${c.stock} → ${c.stock + i.color_dec} (إلغاء طلب #${id})`); }
         db.prepare('UPDATE order_items SET color_dec=0 WHERE id=?').run(i.id);
       });
-    if (status) db.prepare('UPDATE orders SET status=? WHERE id=?').run(status, id);
-    if (ps) db.prepare('UPDATE orders SET payment_status=? WHERE id=?').run(ps, id);
+    }
+    if (status && status !== cur.status) { sets.push('status=?'); vals.push(status); changed.push('الحالة: ' + (ST[cur.status] || cur.status) + ' → ' + ST[status]); }
+    if (ps && ps !== cur.payment_status) { sets.push('payment_status=?'); vals.push(ps); changed.push('الدفع: ' + (PS[cur.payment_status] || cur.payment_status) + ' → ' + PS[ps]); }
+    if (sets.length) db.prepare('UPDATE orders SET ' + sets.join(',') + ' WHERE id=?').run(...vals, id);
+    if (changed.length) audit(req.user.name, 'status', { id: null, name: 'طلب #' + id }, 'تعديل: ' + changed.join(' — '));
   })();
-  res.json({ ok: true });
+  res.json({ ok: true, total_cents: db.prepare('SELECT total_cents FROM orders WHERE id=?').get(id).total_cents });
 }));
-// ---------- Admin: حذف الطلبات الملغاة ----------
+// ---------- Admin: حذف الطلبات ----------
 const delOrder = id => { db.prepare('DELETE FROM order_items WHERE order_id=?').run(id); db.prepare('DELETE FROM orders WHERE id=?').run(id); };
+// حذف أي طلب (مدفوع أو لا) للمدير، مع تأكيد برقم الطلب، وسطر أوديت فيه كل بيانات الطلب قبل الحذف،
+// وإرجاع المخزون اللي الطلب كان خصمه.
 app.delete('/api/admin/orders/:id', auth, can('orders_delete'), wrap((req, res) => {
-  const id = Number(req.params.id), o = db.prepare('SELECT id,status FROM orders WHERE id=?').get(id);
+  const id = Number(req.params.id);
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(id);
   if (!o) return fail(res, 404, 'الطلب غير موجود');
-  if (o.status !== 'cancelled') return fail(res, 400, 'يمكن حذف الطلبات الملغاة فقط');
-  db.transaction(() => { delOrder(id); audit(req.user.name, 'delete', { id: null, name: 'طلب #' + id }, 'حذف طلب ملغي'); })();
+  if (req.user.role !== 'admin' && o.status !== 'cancelled') return fail(res, 403, 'حذف طلب غير ملغي متاح للمدير فقط');
+  if (Number((req.body || {}).confirm) !== id) return fail(res, 400, 'أكّد الحذف بكتابة رقم الطلب');
+  const items = db.prepare('SELECT * FROM order_items WHERE order_id=? ORDER BY id').all(id);
+  db.transaction(() => {
+    items.forEach(i => {
+      if (i.prod_dec > 0) {
+        const p = db.prepare('SELECT id,name,stock FROM products WHERE id=?').get(i.product_id);
+        if (p && p.stock !== null) { db.prepare('UPDATE products SET stock=stock+? WHERE id=?').run(i.prod_dec, p.id); audit(req.user.name, 'stock', p, `${p.stock} → ${p.stock + i.prod_dec} (حذف طلب #${id})`); }
+      }
+      if (i.color_dec > 0 && i.color_id) {
+        const c = db.prepare('SELECT code,stock FROM colors WHERE id=?').get(i.color_id);
+        if (c && c.stock !== null) { db.prepare('UPDATE colors SET stock=stock+? WHERE id=?').run(i.color_dec, i.color_id); audit(req.user.name, 'stock', { id: 0, name: 'لون ' + c.code }, `${c.stock} → ${c.stock + i.color_dec} (حذف طلب #${id})`); }
+      }
+    });
+    const dump = [
+      'العميل: ' + o.name + ' - ' + o.phone,
+      'العنوان: ' + [o.area, o.governorate, o.address].filter(Boolean).join(' / '),
+      'الدفع: ' + (PM[o.payment_method] || o.payment_method || '-') + ' / ' + (PS[o.payment_status] || o.payment_status || '-') + (o.payment_ref ? ' / مرجع: ' + o.payment_ref : ''),
+      'الحالة: ' + (ST[o.status] || o.status),
+      'الإجمالي: ' + egpAr(o.total_cents) + ' (شحن ' + egpAr(o.shipping_cents || 0) + ')',
+      'التاريخ: ' + o.created_at,
+      o.note ? 'ملاحظة: ' + o.note : '',
+      'الأصناف: ' + items.map(i => `${i.name}${i.color ? ' [' + i.color + ']' : ''} ×${i.qty} @ ${egpAr(i.price_cents)}`).join(' ; ')
+    ].filter(Boolean).join(' | ');
+    audit(req.user.name, 'delete', { id: null, name: 'طلب #' + id }, 'حذف طلب — ' + dump);
+    delOrder(id);
+  })();
   res.json({ ok: true });
 }));
 app.post('/api/admin/orders/purge-cancelled', auth, can('orders_delete'), wrap((req, res) => {
@@ -882,7 +1005,7 @@ function sitemapXml(base) {
 const sendIndex = (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
   const g = visitorGeo(req), lang = langFor(req);
-  if (g.test) res.setHeader('Set-Cookie', 'bg_geo=' + g.country + '; Path=/; SameSite=Lax; Max-Age=3600');
+  if (g.test && !g.pv) res.setHeader('Set-Cookie', 'bg_geo=' + g.country + '; Path=/; SameSite=Lax; Max-Age=3600');
   let html = withLang(INDEX.split('__BASE__').join(base).replace('<!--preload-->', preloadTag(homeHero())), lang);
   if (lang === 'en') {
     const t = 'Bright Yarns — Egyptian cotton yarn, retail and wholesale';
@@ -1009,7 +1132,7 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
   const ttl = pageLang === 'en' ? ((p.name_en || p.name) + ' · Bright Yarns') : (p.name + ' — برايت للخيوط · Bright Yarns');
   html = html.replace(/<title>[^<]*<\/title>/, '<title>' + escAttr(ttl) + '</title>');
   const g2 = visitorGeo(req);
-  if (g2.test) res.setHeader('Set-Cookie', 'bg_geo=' + g2.country + '; Path=/; SameSite=Lax; Max-Age=3600');
+  if (g2.test && !g2.pv) res.setHeader('Set-Cookie', 'bg_geo=' + g2.country + '; Path=/; SameSite=Lax; Max-Age=3600');
   res.set('Cache-Control', 'no-cache').type('html').send(withLang(html, langFor(req)));
 });
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, setHeaders: (res, p) => { if (/\.(jpg|png|webp|woff2|ico)$/i.test(p)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); else res.setHeader('Cache-Control', 'no-cache'); } }));
