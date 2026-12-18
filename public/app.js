@@ -463,15 +463,15 @@
       '<div><label>الهاتف</label><input name="phone" value="' + esc(o.phone) + '" dir="ltr" maxlength="30" required></div></div>' +
       '<div class="row"><div><label>المحافظة</label><select name="governorate">' + zs.map(function (z) { return '<option' + (z === o.governorate ? ' selected' : '') + '>' + esc(z) + '</option>'; }).join('') + '</select></div>' +
       '<div><label>المنطقة</label><input name="area" value="' + esc(o.area || '') + '" maxlength="80"></div></div>' +
-      '<label>العنوان</label><textarea name="address" maxlength="300" style="min-height:64px">' + esc(o.address || '') + '</textarea>' +
-      '<label>ملاحظات</label><input name="note" value="' + esc(o.note || '') + '" maxlength="300">' +
+      '<label>العنوان</label><textarea name="address" maxlength="300" style="min-height:58px">' + esc(o.address || '') + '</textarea>' +
       '<div class="row"><div><label>حالة الطلب</label><select name="status">' + optsOf(ST, o.status) + '</select></div>' +
-      '<div><label>حالة الدفع</label><select name="payment_status">' + optsOf(PS, o.payment_status) + '</select></div></div>' +
-      '<label>رقم / مرجع الدفع</label><input name="payment_ref" value="' + esc(o.payment_ref || '') + '" dir="ltr" maxlength="100">' +
-      '<h4 style="margin:16px 0 6px">الكميات</h4>' +
+      '<div><label>حالة الدفع</label><select name="payment_status">' + optsOf(PS, o.payment_status) + '</select></div>' +
+      '<div><label>رقم / مرجع الدفع</label><input name="payment_ref" value="' + esc(o.payment_ref || '') + '" dir="ltr" maxlength="100"></div></div>' +
+      '<label>ملاحظات</label><input name="note" value="' + esc(o.note || '') + '" maxlength="300">' +
+      '<h4 style="margin:14px 0 4px">الكميات</h4>' +
       o.items.map(function (i) { return '<div class="orow"><div>' + esc(i.name) + (i.color ? ' <span class="mut">[' + esc(i.color) + ']</span>' : '') + '<br><span class="mut">' + egp(i.price_cents) + ' للوحدة</span></div><div><input type="number" min="1" max="100000" name="q' + i.id + '" value="' + i.qty + '" dir="ltr"></div></div>'; }).join('') +
       '<div class="sum"><div class="tot"><span>الإجمالي الحالي</span><span>' + egp(o.total_cents) + '</span></div></div>' +
-      '<p style="margin:12px 0 0"><button type="submit">حفظ التعديلات</button> <button type="button" class="g" data-act="dlgx">إلغاء</button></p></form>';
+      '<div class="sbar"><button type="submit">حفظ التعديلات</button> <button type="button" class="g" data-act="dlgx">إلغاء</button></div></form>';
     dlgOpen('تعديل الطلب #' + o.id, h);
     $('#oef').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -488,7 +488,7 @@
       '<p class="mut" style="margin:0 0 10px">' + egp(o.total_cents) + ' · ' + (ST[o.status] || o.status) + ' · ' + (PS[o.payment_status] || o.payment_status) + ' · ' + esc(o.local_at || o.created_at || '') + '</p>' +
       '<p class="mut">الحذف نهائي. هيتكتب سطر في سجل التعديلات بكل بيانات الطلب قبل الحذف، والمخزون اللي الطلب خصمه هيرجع.</p>' +
       '<label>اكتب رقم الطلب <b>' + o.id + '</b> للتأكيد</label><input id="delc" inputmode="numeric" dir="ltr" autocomplete="off" style="max-width:160px">' +
-      '<p style="margin:14px 0 0"><button type="button" id="delgo" class="danger" disabled>حذف الطلب نهائياً</button> <button type="button" class="g" data-act="dlgx">إلغاء</button></p>';
+      '<div class="sbar" style="margin-top:14px"><button type="button" id="delgo" class="danger" disabled>حذف الطلب نهائياً</button> <button type="button" class="g" data-act="dlgx">إلغاء</button></div>';
     dlgOpen('تأكيد الحذف', h);
     var inp = $('#delc'), go = $('#delgo');
     inp.addEventListener('input', function () { go.disabled = inp.value.trim() !== String(o.id); });
@@ -933,17 +933,18 @@
     var el = document.getElementById('pvbar');
     if (!el) { el = document.createElement('div'); el.id = 'pvbar'; el.className = 'pvbar'; document.body.insertBefore(el, document.body.firstChild); }
     el.innerHTML = '<span>معاينة كزائر من <b>' + esc(pvName(c)) + '</b> — الأسعار ' + esc((S.geo && S.geo.cur) || '') + '</span><button type="button" class="g sm" data-act="pvoff">رجوع للعرض الطبيعي</button>';
-    el.hidden = false;
+    el.hidden = false; document.body.classList.add('pvon');
   }
   document.addEventListener('change', function (e) { if (e.target && e.target.id === 'pvsel') pvSet(e.target.value); });
   function footer() {
     var c = S.cfg; $('#foot').innerHTML = '<div class="ft"><div><img class="flogo" src="/img/logo.png" alt="Bright" width="70" height="79"><b style="color:#fff;font-size:17px">' + esc(c.shop) + '</b><p>مصنع مصري لخيوط القطن والبوليستر: كوتن بارليه، كروشيه، تطريز، مكرمية وخيوط حياكة. نبيع بالقطعة وبالجملة.</p></div><div><h4>تواصل معنا</h4>' + '<p>العنوان: المنطقة الصناعية الثالثة، السادس من أكتوبر، الجيزة، مصر</p>' + (c.whatsapp ? '<p>اتصال وواتساب: <bdi dir="ltr">0' + esc(String(c.whatsapp).slice(2)) + '</bdi></p><p class="fsoc"><a href="tel:+' + esc(c.whatsapp) + '">' + ic('phone') + '<span>اتصال</span></a><a target="_blank" rel="noopener" href="https://wa.me/' + esc(c.whatsapp) + '">' + ic('chat') + '<span>واتساب</span></a></p>' : '') + '<p class="fsoc"><a target="_blank" rel="noopener" href="' + IG + '">' + SI.ig + '<span>انستجرام</span></a><a target="_blank" rel="noopener" href="' + FB + '">' + SI.fb + '<span>فيسبوك</span></a></p><small>© ' + new Date().getFullYear() + ' ' + esc(c.shop) + '</small></div></div>';
   }
   app.innerHTML = '<div class="grid">' + new Array(8).join('<div class="sk"></div>') + '</div>';
+  var geoP = api('/geo').then(function (g) { S.geo = g || { eg: true }; if (g && g.pv) pvBar(g.pv); }).catch(function () { S.geo = { eg: true }; });
   Promise.all([
     api('/config').then(function (c) { S.cfg = c; $('#shopname').textContent = c.shop; document.title = document.documentElement.lang === 'en' ? 'Bright Yarns' : (c.shop + ' · Bright Yarns'); footer(); if (c.whatsapp) { var w = $('#wa'); w.href = 'https://wa.me/' + c.whatsapp; w.innerHTML = SI.wa; w.hidden = false; } }),
-    api('/geo').then(function (g) { S.geo = g || { eg: true }; if (g && g.pv) pvBar(g.pv); }).catch(function () { S.geo = { eg: true }; }),
-    api('/products').then(function (p) { S.products = p; window.BR = { products: p }; }), api('/colors').then(function (c) { S.colors = c; }),
+    geoP,
+    geoP.then(function () { return api('/products' + (S.geo && S.geo.pv ? '?pv=' + Date.now() : '')); }).then(function (p) { S.products = p; window.BR = { products: p }; }), api('/colors').then(function (c) { S.colors = c; }),
     S.token ? api('/me').then(function (r) { S.user = r.user; }).catch(function () {}) : 0
   ]).then(function () { nav(); route(); }).catch(function (e) { app.textContent = 'تعذر تحميل المتجر: ' + e.message; });
 })();

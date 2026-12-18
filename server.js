@@ -609,6 +609,8 @@ app.get('/api/admin/backup', auth, can('settings'), wrap(async (req, res) => {
 // ---------- Orders ----------
 const LOW_COLOR = 5; // تنبيه تيليجرام عندما يصل رصيد اللون إلى هذا الحد أو أقل
 const itemsOf = id => db.prepare('SELECT name,color,qty,price_cents FROM order_items WHERE order_id=?').all(id);
+// نسخة الأدمن: بمعرّف كل سطر عشان تعديل الكميات
+const itemsOfA = id => db.prepare('SELECT id,name,color,qty,price_cents FROM order_items WHERE order_id=? ORDER BY id').all(id);
 const withItems = o => { const { token, ...r } = o; return { ...r, items: itemsOf(o.id) }; };
 // نسخة مختصرة لتتبّع الطلب برقمه وهاتفه: بدون اسم/عنوان/ملاحظات/مرجع دفع/معرّف حساب
 const trackOrder = o => ({ id: o.id, created_at: o.created_at, status: o.status, total_cents: o.total_cents, shipping_cents: o.shipping_cents, payment_method: o.payment_method, payment_status: o.payment_status, governorate: o.governorate, items: itemsOf(o.id) });
@@ -734,7 +736,7 @@ async function sendXlsx(res, file, title, cols, rows) {
 }
 const ST = { new: 'جديد', processing: 'قيد التجهيز', shipped: 'تم الشحن', delivered: 'تم التسليم', cancelled: 'ملغي' }, PS = { pending: 'غير مدفوع', review: 'بانتظار المراجعة', paid: 'مدفوع' }, PM = { cod: 'عند الاستلام', wallet: 'محفظة', instapay: 'إنستا باي' };
 app.get('/api/admin/notify-alerts', auth, can('orders'), (req, res) =>
-  res.json(db.prepare('SELECT id,order_id,reason,at FROM notify_alerts WHERE seen=0 ORDER BY id DESC LIMIT 20').all()));
+  res.json(db.prepare("SELECT id,order_id,reason,datetime(at,'localtime') at FROM notify_alerts WHERE seen=0 ORDER BY id DESC LIMIT 20").all()));
 app.post('/api/admin/notify-alerts/seen', auth, can('orders'), wrap((req, res) => {
   const id = Number(req.body.id) || 0;
   if (id) db.prepare('UPDATE notify_alerts SET seen=1 WHERE id=?').run(id);
@@ -743,7 +745,8 @@ app.post('/api/admin/notify-alerts/seen', auth, can('orders'), wrap((req, res) =
 }));
 app.get('/api/admin/orders', auth, can('orders'), wrap(async (req, res) => {
   const f = orderFilter(req.query), xl = req.query.format === 'xlsx';
-  const list = db.prepare(`SELECT o.*,datetime(o.created_at,'localtime') local_at FROM orders o WHERE ${f.w} ORDER BY o.id DESC LIMIT ${xl ? 5000 : 300}`).all(...f.a).map(withItems);
+  const list = db.prepare(`SELECT o.*,datetime(o.created_at,'localtime') local_at FROM orders o WHERE ${f.w} ORDER BY o.id DESC LIMIT ${xl ? 5000 : 300}`).all(...f.a)
+    .map(o => { const { token, ...r } = o; return { ...r, items: itemsOfA(o.id) }; });
   if (!xl) return res.json(list);
   await sendXlsx(res, 'orders', 'الطلبات', [['رقم', 8], ['التاريخ', 18], ['العميل', 20], ['الهاتف', 15], ['المحافظة', 14], ['المنطقة', 14], ['العنوان', 30], ['الأصناف', 50], ['المنتجات', 12], ['الشحن', 10], ['الإجمالي', 12], ['الدفع', 14], ['حالة الدفع', 16], ['حالة الطلب', 14], ['مرجع الدفع', 18], ['ملاحظات', 24]],
     list.map(o => [o.id, o.local_at, o.name, o.phone, o.governorate, o.area, o.address, o.items.map(i => `${i.name}${i.color ? ' [' + i.color + ']' : ''} ×${i.qty}`).join(' ; '), (o.total_cents - o.shipping_cents) / 100, o.shipping_cents / 100, o.total_cents / 100, PM[o.payment_method], PS[o.payment_status], ST[o.status], o.payment_ref, o.note]));

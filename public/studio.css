@@ -512,7 +512,7 @@ html.adm-on .top::before{background:var(--paper);backdrop-filter:none!important;
 .wa-wh:active{transform:scale(.98)}
 
 /* ---- معاينة كبلد (أدمن) ---- */
-.pvbar{position:sticky;top:0;z-index:71;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;background:#8a6d1f;color:#fff;padding:8px 12px;font-size:13px;font-weight:600}
+.pvbar{position:fixed;inset-inline:0;bottom:0;z-index:88;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;background:#8a6d1f;color:#fff;padding:9px 12px calc(9px + env(safe-area-inset-bottom,0px));font-size:13px;font-weight:600;box-shadow:0 -8px 24px -12px rgba(0,0,0,.5)}
 .pvbar b{color:#fff}
 .pvbar button{background:#fff!important;color:#5c4713!important;box-shadow:none!important;min-height:34px;padding:6px 12px}
 .pvbox{margin-top:10px;padding:10px 6px 4px;border-top:1px solid var(--line)}
@@ -527,7 +527,12 @@ html.adm-on .top::before{background:var(--paper);backdrop-filter:none!important;
 .nrow:last-of-type{border-bottom:0}
 :root[data-theme=dark] .nfail{background:#2a1b1b!important;border-color:#5c2b2b!important}
 /* ---- نافذة تعديل / حذف الطلب ---- */
-.dlgs{max-width:640px}
+#dlg{align-items:center;justify-content:center}
+#dlg .dlgs{max-width:640px;max-height:calc(100vh - 32px);display:flex;flex-direction:column}
+body.pvon{padding-bottom:54px}
+.dlgs .sh-head{padding-bottom:6px}
+.dlgb{flex:1 1 auto;overflow:auto}
+.dlgs .sbar{margin-top:0;padding-bottom:14px}
 .dlgb{padding:6px 18px 18px;max-height:76vh;overflow:auto}
 .orow{display:grid;grid-template-columns:1fr 104px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .orow input{min-height:44px;text-align:center}
