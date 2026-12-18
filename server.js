@@ -135,7 +135,10 @@ const isEgVisitor = req => visitorGeo(req).eg;
 const tier = (p, q, s) => q >= +s.whole_min ? p.p_whole : q >= +s.half_min ? p.p_half : p.p_retail;
 const egpAr = c => (c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ج.م';
 const egp = c => (c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' EGP';
-const audit = (who, action, p, detail) => db.prepare('INSERT INTO audit_log(who,action,product_id,product,detail) VALUES(?,?,?,?,?)').run(who, action, p ? p.id : null, p ? p.name : '', detail);
+// كل تواريخ الصفوف بتتكتب صريحةً وقت الإنشاء، مش سايبة للـDEFAULT، لأن قاعدة البيانات بتتبني من جديد من سجل
+// العمليات (wal) عند كل تشغيل: أي عمود سايبه للـDEFAULT بيتولّد من جديد بوقت التشغيل بدل الوقت الأصلي.
+const nowS = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+const audit = (who, action, p, detail) => db.prepare('INSERT INTO audit_log(who,action,product_id,product,detail,at) VALUES(?,?,?,?,?,?)').run(who, action, p ? p.id : null, p ? p.name : '', detail, nowS());
 
 // ---------- Telegram ----------
 const tgCfg = () => { const s = settings(); return { tok: s.telegram_token || process.env.TELEGRAM_BOT_TOKEN, chat: s.telegram_chat || process.env.TELEGRAM_CHAT_ID }; };
@@ -217,7 +220,7 @@ app.post('/api/auth/register', authLimiter, wrap((req, res) => {
   if (!name || !/^\S+@\S+\.\S+$/.test(email) || typeof pw !== 'string' || pw.length < 8 || pw.length > 100)
     return fail(res, 400, 'بيانات غير صحيحة (كلمة المرور 8 أحرف على الأقل)');
   if (db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) return fail(res, 409, 'البريد مسجّل مسبقاً');
-  const id = db.prepare('INSERT INTO users(name,email,password) VALUES(?,?,?)').run(name, email, bcrypt.hashSync(pw, 10)).lastInsertRowid;
+  const id = db.prepare('INSERT INTO users(name,email,password,created_at) VALUES(?,?,?,?)').run(name, email, bcrypt.hashSync(pw, 10), nowS()).lastInsertRowid;
   const u = { id: Number(id), role: 'customer', name };
   res.json({ token: sign(u), user: u });
 }));
@@ -280,7 +283,7 @@ app.post('/api/color-alerts', alertLimiter, wrap((req, res) => {
   if (!c) return fail(res, 404, 'اللون غير موجود');
   if (c.stock === null || c.stock > 0) return res.json({ ok: true, available: true });
   if (!db.prepare('SELECT 1 FROM color_alerts WHERE color_id=? AND phone=? AND notified=0').get(cid, phone))
-    db.prepare('INSERT INTO color_alerts(color_id,product_id,name,phone) VALUES(?,?,?,?)').run(cid, pid, name, phone);
+    db.prepare('INSERT INTO color_alerts(color_id,product_id,name,phone,created_at) VALUES(?,?,?,?,?)').run(cid, pid, name, phone, nowS());
   res.json({ ok: true });
 }));
 async function sweepAlerts() {
@@ -330,7 +333,7 @@ app.post('/api/projects', projLimiter, wrap((req, res) => {
   const buf = Buffer.from(m[2], 'base64');
   if (!buf.length || buf.length > PROJ_MAX) return fail(res, 413, 'الصورة كبيرة، اختار صورة أصغر');
   const pid = Number(b.product) || null, cid = Number(b.color) || null;
-  const id = Number(db.prepare("INSERT INTO project_photos(product_id,color_id,name,phone,caption,mime,data,consent,status) VALUES(?,?,?,?,?,?,?,1,'pending')").run(pid, cid, name, phone, caption, m[1], buf).lastInsertRowid);
+  const id = Number(db.prepare("INSERT INTO project_photos(product_id,color_id,name,phone,caption,mime,data,consent,status,created_at) VALUES(?,?,?,?,?,?,?,1,'pending',?)").run(pid, cid, name, phone, caption, m[1], buf, nowS()).lastInsertRowid);
   notify('🖼 صورة شغل جديدة بانتظار المراجعة\nالاسم: ' + name + '\nالهاتف: ' + phone + (caption ? '\nالتعليق: ' + caption : '') + '\nراجعها من لوحة التحكم').catch(() => {});
   res.json({ ok: true, id });
 }));
@@ -341,7 +344,7 @@ app.post('/api/admin/projects', auth, can('products'), wrap((req, res) => {
   const buf = Buffer.from(m[2], 'base64');
   if (!buf.length || buf.length > PROJ_MAX) return fail(res, 413, 'الصورة كبيرة، اختار صورة أصغر');
   const pid = Number(b.product) || null, cid = Number(b.color) || null;
-  const id = Number(db.prepare("INSERT INTO project_photos(product_id,color_id,name,phone,caption,mime,data,consent,status,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?,?,1,'approved',?,datetime('now'))").run(pid, cid, name, '', caption, m[1], buf, req.user.name).lastInsertRowid);
+  const id = Number(db.prepare("INSERT INTO project_photos(product_id,color_id,name,phone,caption,mime,data,consent,status,reviewed_by,reviewed_at,created_at) VALUES(?,?,?,?,?,?,?,1,'approved',?,datetime('now'),?)").run(pid, cid, name, '', caption, m[1], buf, req.user.name, nowS()).lastInsertRowid);
   audit(req.user.name, 'project', { id, name: 'صورة #' + id }, 'إضافة صورة عملاء من لوحة التحكم');
   res.json({ ok: true, id });
 }));
@@ -648,8 +651,8 @@ const createOrder = db.transaction((uid, lines, info, method) => {
   const zone = db.prepare('SELECT name FROM zones WHERE name=? AND active=1').get(info.governorate);
   if (!zone) throw new Error('اختر المحافظة');
   const ship = 0, token = crypto.randomBytes(12).toString('hex');
-  const oid = Number(db.prepare('INSERT INTO orders(user_id,total_cents,shipping_cents,payment_method,name,phone,governorate,area,address,note,token) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-    .run(uid, sub + ship, ship, method, info.name, info.phone, info.governorate, info.area, info.address, info.note, token).lastInsertRowid);
+  const oid = Number(db.prepare('INSERT INTO orders(user_id,total_cents,shipping_cents,payment_method,name,phone,governorate,area,address,note,token,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(uid, sub + ship, ship, method, info.name, info.phone, info.governorate, info.area, info.address, info.note, token, nowS()).lastInsertRowid);
   rows.forEach(([p, c, n, u, cid, dec, pd]) => db.prepare('INSERT INTO order_items(order_id,product_id,name,color,qty,price_cents,color_id,color_dec,prod_dec) VALUES(?,?,?,?,?,?,?,?,?)').run(oid, p.id, p.name, c, n, u, cid, dec, pd));
   moves.forEach(([p, q]) => audit('عميل', 'stock', p, `${p.stock} → ${p.stock - q} (طلب #${oid})`));
   return { id: oid, sub, ship, total: sub + ship, token, lows };
@@ -683,7 +686,7 @@ app.post('/api/orders', orderLimiter, optAuth, wrap((req, res) => {
     }
     try {
       audit('النظام', 'notify', { id: null, name: 'طلب #' + r.id }, delivered ? 'إشعار تليجرام: تم الإرسال' : 'إشعار تليجرام: فشل الإرسال');
-      if (!delivered) db.prepare('INSERT INTO notify_alerts(order_id,reason) VALUES(?,?)').run(r.id, tgLastErr || 'سبب غير معروف');
+      if (!delivered) db.prepare('INSERT INTO notify_alerts(order_id,reason,at) VALUES(?,?,?)').run(r.id, tgLastErr || 'سبب غير معروف', nowS());
     } catch (e) { }
     try { const buf = await orderPdf({ title: `${info.name} - طلب #${r.id}`, rows: orows.map(i => ({ label: label(i), qty: i.qty })) }); await notifyPdf(buf, `order-${r.id}.pdf`, `طلب #${r.id} - ${info.name}`); } catch (e) { console.error('pdf', e.message); }
   })();
@@ -879,7 +882,7 @@ app.post('/api/admin/users', auth, admin, wrap((req, res) => {
   const name = str(req.body.name, 80), email = str(req.body.email, 120).toLowerCase(), pw = req.body.password;
   if (!name || !/^[a-z0-9._@\-]{3,60}$/.test(email) || typeof pw !== 'string' || pw.length < 8 || pw.length > 100) return fail(res, 400, 'أكمل الاسم واسم مستخدم (حروف إنجليزية وأرقام، 3 على الأقل) وكلمة مرور 8 أحرف على الأقل');
   if (db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) return fail(res, 409, 'اسم المستخدم مستخدم مسبقاً');
-  const id = Number(db.prepare("INSERT INTO users(name,email,password,role,perms,active) VALUES(?,?,?,'staff',?,1)").run(name, email, bcrypt.hashSync(pw, 10), permList(req.body.perms).join(',')).lastInsertRowid);
+  const id = Number(db.prepare("INSERT INTO users(name,email,password,role,perms,active,created_at) VALUES(?,?,?,'staff',?,1,?)").run(name, email, bcrypt.hashSync(pw, 10), permList(req.body.perms).join(','), nowS()).lastInsertRowid);
   audit(req.user.name, 'create', { id: null, name: 'حساب ' + name }, 'إنشاء حساب موظف: ' + permList(req.body.perms).join(', '));
   res.json({ id });
 }));

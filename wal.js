@@ -74,6 +74,20 @@ module.exports = function install(db) {
         }
         replaying = false;
         console.log(`wal: replayed ${n} statements (${bad} skipped, ${drift} id drift)`);
+        // الصفوف القديمة اتكتبت من غير وقت صريح، فكل replay بيدّيها وقت التشغيل. وقت تسجيل السطر في wal
+        // هو الوقت الأصلي، فنضبط منه created_at/at مرة كل تشغيل (مش بيتسجل في wal نفسه، فالعملية آمنة ومتكررة).
+        const TS = [['orders', 'created_at'], ['audit_log', 'at'], ['color_alerts', 'created_at'], ['project_photos', 'created_at'], ['notify_alerts', 'at']];
+        for (const [t, col] of TS) {
+          try {
+            const r = await pool.query('SELECT DISTINCT ON (rid) rid, at FROM wal WHERE rid IS NOT NULL AND sql LIKE $1 ORDER BY rid, id',
+              [`INSERT INTO ${t}(%`]);
+            for (const row of r.rows) {
+              const iso = new Date(row.at).toISOString().slice(0, 19).replace('T', ' ');
+              rawPrepare(`UPDATE ${t} SET ${col}=? WHERE id=?`).run(iso, Number(row.rid));
+            }
+            if (r.rows.length) console.log('wal: restored original timestamps for', r.rows.length, t);
+          } catch (e) { console.error('wal timestamp repair', t, e.message); }
+        }
         return;
       } catch (e) { last = e; console.error('wal connect/replay failed:', e.message); await new Promise(r => setTimeout(r, 5000)); }
     }

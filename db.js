@@ -65,9 +65,12 @@ const defaults = { shop_name: 'برايت للخيوط', half_min: '50', whole_m
   whatsapp_number: '201034497729', telegram_token: '', telegram_chat: '', free_shipping_over: '0' };
 for (const [k, v] of Object.entries(defaults)) db.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)').run(k, v);
 
+// وقت صريح بدل CURRENT_TIMESTAMP: السجل (wal) بيعيد تشغيل نفس الـINSERT عند كل تشغيل،
+// فأي عمود سايبه للـDEFAULT بياخد وقت التشغيل بدل الوقت الأصلي.
+const nowS = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
 const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
 if (ADMIN_EMAIL && ADMIN_PASSWORD && !db.prepare('SELECT 1 FROM users WHERE email=?').get(ADMIN_EMAIL.toLowerCase()))
-  db.prepare("INSERT INTO users(name,email,password,role) VALUES('المدير',?,?,'admin')").run(ADMIN_EMAIL.toLowerCase(), bcrypt.hashSync(ADMIN_PASSWORD, 10));
+  db.prepare("INSERT INTO users(name,email,password,role,created_at) VALUES('المدير',?,?,'admin',?)").run(ADMIN_EMAIL.toLowerCase(), bcrypt.hashSync(ADMIN_PASSWORD, 10), nowS());
 
 if (!db.prepare('SELECT 1 FROM products LIMIT 1').get() && process.env.SEED !== 'false') {
   // [الاسم, English, القسم, الوحدة, الوصف, الصورة, قطاعي, نصف جملة, جملة, لها ألوان]  — أسعار 01/04/2026
@@ -101,7 +104,7 @@ if (!db.prepare('SELECT 1 FROM products LIMIT 1').get() && process.env.SEED !== 
 }
 // حساب نظام للطلبات التي تتم بدون تسجيل (لا يمكن الدخول به)
 if (!db.prepare("SELECT 1 FROM users WHERE email='guest@system.local'").get())
-  db.prepare("INSERT INTO users(name,email,password,role) VALUES('زائر','guest@system.local',?,'guest')").run(bcrypt.hashSync(require('crypto').randomBytes(24).toString('hex'), 10));
+  db.prepare("INSERT INTO users(name,email,password,role,created_at) VALUES('زائر','guest@system.local',?,'guest',?)").run(bcrypt.hashSync(require('crypto').randomBytes(24).toString('hex'), 10), nowS());
 
 const flag = (k, fn) => { if (!db.prepare('SELECT 1 FROM settings WHERE key=?').get(k)) { db.transaction(fn)(); db.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run(k, '1'); } };
 // ألوان المنتجات الحقيقية: كل لون = كود + صورة، لكل خط إنتاج (seed/colors.json و seed/img و seed/thumb)
