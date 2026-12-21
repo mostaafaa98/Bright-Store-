@@ -920,13 +920,64 @@ app.get('/api/admin/reports', auth, can('reports'), wrap(async (req, res) => {
 const INDEX = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
 // ---------- SEO: robots, sitemap, structured data and real server-rendered text ----------
 const absUrl = (base, u) => /^https?:/i.test(u || '') ? u : base + (u || '');
-// Small Arabic -> English mapping for the spec strings and category names that live in the product data.
-const enText = t => String(t == null ? '' : t)
-  .replace(/جم\b/g, 'g').replace(/جم/g, 'g').replace(/متر/g, 'm').replace(/شلة/g, 'skein').replace(/بكرة/g, 'spool')
-  .replace(/علبة/g, 'box').replace(/بكر/g, 'cone').replace(/كون/g, 'cone').replace(/كوتن بارليه/g, 'pearl cotton')
-  .replace(/كروشيه/g, 'crochet').replace(/تطريز/g, 'embroidery').replace(/مالونيه/g, 'floss').replace(/أكريليك/g, 'acrylic')
-  .replace(/خيوط حياكة/g, 'sewing thread').replace(/مكرمية/g, 'macrame').replace(/كتان/g, 'linen').replace(/عدد/g, 'count')
-  .replace(/\s*·\s*/g, ' · ').replace(/\s{2,}/g, ' ').trim();
+// Arabic -> English for the spec strings, category and unit names that live in the product data.
+// The data is Arabic, so the English page has to be translated rather than patched word by word:
+// exact phrases first (they read naturally), then number+unit patterns, then single words as a fallback.
+const EN_PHRASES = [
+  ['قطن مصري طويل التيلة 100%، قابل للتقسيم إلى 6 خيوط', '100% long-staple Egyptian cotton that splits into 6 strands'],
+  ['قطن مصري 100% أربعة طبقات، ألوان متدرجة', '100% Egyptian cotton, 4-ply, multi-shade'],
+  ['قطن مصري 100% أربعة طبقات، أسمك من بلس', '100% Egyptian cotton, 4-ply, thicker than Plus'],
+  ['قطن مصري 100% أربعة طبقات، محرر', '100% Egyptian cotton, 4-ply, gassed'],
+  ['قطن مصري 100% ثلاث طبقات، محرر', '100% Egyptian cotton, 3-ply, gassed'],
+  ['قطن مصري 100% طبقتين، محرر مرتين', '100% Egyptian cotton, 2-ply, double gassed'],
+  ['قطن مصري 100% طبقتين، محرر', '100% Egyptian cotton, 2-ply, gassed'],
+  ['بوليستر مغزول 100%', '100% spun polyester'],
+  ['أكريليك 100%', '100% acrylic'],
+  ['إبر كروشيه 3.5 – 5 مم / تطريز يدوي 4 – 6 مم', 'crochet hook 3.5 – 5 mm / hand embroidery 4 – 6 mm'],
+  ['أدق من برايت الأساسية: دانتيل وأعمال دقيقة', 'finer than standard Bright: lace and delicate work'],
+  ['كروشيه رفيع، تطريز، دانتيل ومفارش', 'fine crochet, embroidery, lace and doilies'],
+  ['التطريز اليدوي بأنواعه', 'all kinds of hand embroidery'],
+  ['كروشيه: شنط، ملابس، دمى أميجورومي', 'crochet: bags, garments, amigurumi dolls'],
+  ['كروشيه: شنط، ملابس، إكسسوارات', 'crochet: bags, garments, accessories'],
+  ['كروشيه دقيق: مفارش، دانتيل، ملابس خفيفة', 'fine crochet: doilies, lace, light garments'],
+  ['طواقي، شالات، ملابس شتوية، تافتنج', 'hats, shawls, winter garments, tufting'],
+  ['خياطة وحياكة منزلية', 'sewing and household knitting'],
+  ['خياطة وحياكة', 'sewing and knitting'],
+  ['كوتن بارليه', 'pearl cotton']
+];
+const EN_RULES = [
+  [/أكثر من\s*(\d[\d.,]*)\s*متر\s*للبكرة/g, 'more than $1 m per spool'],
+  [/(\d[\d.,]*)\s*جم\s*للبكرة/g, '$1 g per spool'],
+  [/(\d[\d.,]*)\s*جم\s*للشلة/g, '$1 g per skein'],
+  [/(\d[\d.,]*)\s*متر\s*للبكرة/g, '$1 m per spool'],
+  [/(\d[\d.,]*)\s*متر\s*للشلة/g, '$1 m per skein'],
+  [/(\d+)\s*بكرات?\s*في العلبة/g, (m0, n) => n + (n === '1' ? ' spool per box' : ' spools per box')],
+  [/(\d+)\s*شلات?\s*في العلبة/g, (m0, n) => n + (n === '1' ? ' skein per box' : ' skeins per box')],
+  [/(\d+)\s*بكرة في العلبة/g, (m0, n) => n + (n === '1' ? ' spool per box' : ' spools per box')],
+  [/(\d+)\s*شلة في العلبة/g, (m0, n) => n + (n === '1' ? ' skein per box' : ' skeins per box')],
+  [/بكرة في العلبة/g, 'spools per box'],
+  [/شلة في العلبة/g, 'skeins per box'],
+  [/في العلبة/g, 'per box'],
+  [/(\d[\d.,]*)\s*جم/g, '$1 g'],
+  [/(\d[\d.,]*)\s*متر/g, '$1 m'],
+  [/(\d[\d.,]*)\s*مم/g, '$1 mm'],
+  [/(\d+)\s*لون/g, '$1 colors']
+];
+const EN_WORDS = [
+  ['للبكرة', 'per spool'], ['للشلة', 'per skein'], ['بكرات', 'spools'], ['بكرة', 'spool'],
+  ['شلات', 'skeins'], ['شلة', 'skein'], ['علبة', 'box'], ['كون', 'cone'],
+  ['إبر', 'needles'], ['أرقام', 'counts'], ['أكثر من', 'more than'], ['خيوط', 'strands'],
+  ['جم', 'g'], ['متر', 'm'], ['مم', 'mm'], ['لون', 'colors'], ['كروشيه', 'crochet'],
+  ['تطريز', 'embroidery'], ['مالونيه', 'floss'], ['أكريليك', 'acrylic'], ['مكرمية', 'macrame'],
+  ['كتان', 'linen'], ['خيوط حياكة', 'sewing thread'], ['قطن', 'cotton'], ['مصري', 'Egyptian']
+];
+const enText = t => {
+  let x = String(t == null ? '' : t).replace(/[\u064B-\u0652\u0640]/g, '');
+  for (const [a, b] of EN_PHRASES) x = x.split(a).join(b);
+  for (const [re, b] of EN_RULES) x = x.replace(re, b);
+  for (const [a, b] of EN_WORDS) x = x.split(a).join(b);
+  return x.replace(/\s*·\s*/g, ' · ').replace(/\s{2,}/g, ' ').replace(/\s+([،,.])/g, '$1').trim();
+};
 const stripTags = t => String(t || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const jsonld = o => '<script type="application/ld+json">' + JSON.stringify(o).replace(/</g, '\\u003c') + '</script>';
 function orgLd(base, lang) {
