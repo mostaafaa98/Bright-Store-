@@ -142,6 +142,15 @@ const egp = c => (c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })
 // كل تواريخ الصفوف بتتكتب صريحةً وقت الإنشاء، مش سايبة للـDEFAULT، لأن قاعدة البيانات بتتبني من جديد من سجل
 // العمليات (wal) عند كل تشغيل: أي عمود سايبه للـDEFAULT بيتولّد من جديد بوقت التشغيل بدل الوقت الأصلي.
 const nowS = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+// created_at is stored in UTC; customers read Cairo time (Egypt), whatever the server's TZ is
+const cairoAt = ts => {
+  if (!ts) return ts;
+  const raw = String(ts), iso = /[Zz+]/.test(raw) ? raw : raw.replace(' ', 'T') + 'Z';
+  const d = new Date(iso); if (isNaN(d.getTime())) return raw;
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(d);
+  const g = k => (p.find(x => x.type === k) || {}).value;
+  return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}:${g('second')}`;
+};
 const audit = (who, action, p, detail) => db.prepare('INSERT INTO audit_log(who,action,product_id,product,detail,at) VALUES(?,?,?,?,?,?)').run(who, action, p ? p.id : null, p ? p.name : '', detail, nowS());
 
 // ---------- Telegram ----------
@@ -621,9 +630,9 @@ const LOW_COLOR = 5; // تنبيه تيليجرام عندما يصل رصيد �
 const itemsOf = id => db.prepare('SELECT name,color,qty,price_cents FROM order_items WHERE order_id=?').all(id);
 // نسخة الأدمن: بمعرّف كل سطر عشان تعديل الكميات
 const itemsOfA = id => db.prepare('SELECT id,name,color,qty,price_cents FROM order_items WHERE order_id=? ORDER BY id').all(id);
-const withItems = o => { const { token, ...r } = o; return { ...r, items: itemsOf(o.id) }; };
+const withItems = o => { const { token, ...r } = o; return { ...r, local_at: cairoAt(o.created_at), items: itemsOf(o.id) }; };
 // نسخة مختصرة لتتبّع الطلب برقمه وهاتفه: بدون اسم/عنوان/ملاحظات/مرجع دفع/معرّف حساب
-const trackOrder = o => ({ id: o.id, created_at: o.created_at, status: o.status, total_cents: o.total_cents, shipping_cents: o.shipping_cents, payment_method: o.payment_method, payment_status: o.payment_status, governorate: o.governorate, items: itemsOf(o.id) });
+const trackOrder = o => ({ id: o.id, created_at: o.created_at, local_at: cairoAt(o.created_at), status: o.status, total_cents: o.total_cents, shipping_cents: o.shipping_cents, payment_method: o.payment_method, payment_status: o.payment_status, governorate: o.governorate, items: itemsOf(o.id) });
 const createOrder = db.transaction((uid, lines, info, method) => {
   const s = settings(), groups = new Map(), lows = [];
   for (const l of lines) {
@@ -756,7 +765,7 @@ app.post('/api/admin/notify-alerts/seen', auth, can('orders'), wrap((req, res) =
 app.get('/api/admin/orders', auth, can('orders'), wrap(async (req, res) => {
   const f = orderFilter(req.query), xl = req.query.format === 'xlsx';
   const list = db.prepare(`SELECT o.*,datetime(o.created_at,'localtime') local_at FROM orders o WHERE ${f.w} ORDER BY o.created_at DESC, o.id DESC LIMIT ${xl ? 5000 : 300}`).all(...f.a)
-    .map(o => { const { token, ...r } = o; return { ...r, items: itemsOfA(o.id) }; });
+    .map(o => { const { token, ...r } = o; return { ...r, local_at: cairoAt(o.created_at), items: itemsOfA(o.id) }; });
   if (!xl) return res.json(list);
   await sendXlsx(res, 'orders', 'الطلبات', [['رقم', 8], ['التاريخ', 18], ['العميل', 20], ['الهاتف', 15], ['المحافظة', 14], ['المنطقة', 14], ['العنوان', 30], ['الأصناف', 50], ['المنتجات', 12], ['الشحن', 10], ['الإجمالي', 12], ['الدفع', 14], ['حالة الدفع', 16], ['حالة الطلب', 14], ['مرجع الدفع', 18], ['ملاحظات', 24]],
     list.map(o => [o.id, o.local_at, o.name, o.phone, o.governorate, o.area, o.address, o.items.map(i => `${i.name}${i.color ? ' [' + i.color + ']' : ''} ×${i.qty}`).join(' ; '), (o.total_cents - o.shipping_cents) / 100, o.shipping_cents / 100, o.total_cents / 100, PM[o.payment_method], PS[o.payment_status], ST[o.status], o.payment_ref, o.note]));
