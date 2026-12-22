@@ -538,3 +538,6 @@ body.pvon{padding-bottom:54px}
 .orow input{min-height:44px;text-align:center}
 .danger{background:#b91c1c!important;color:#fff!important;box-shadow:none!important}
 .danger:disabled{opacity:.4;cursor:not-allowed}
+
+/* The floating WhatsApp and assistant buttons sat on top of the checkout fields and the dashboard sidebar. */
+.cart-on .wa, .cart-on .ai-fab, .adm-on .wa, .adm-on .ai-fab { display: none !important; }

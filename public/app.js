@@ -11,6 +11,8 @@
   function egp(c) { var v = c / 100; var en = document.documentElement.lang === 'en'; return (v % 1 ? v.toFixed(2) : v).toLocaleString(en ? 'en-US' : 'ar-EG') + (en ? ' EGP' : ' ج.م'); }
   // Outside Egypt the store shows one price: the retail price, converted on the server to the visitor's currency.
   function abroad() { return !S.geo.eg; }
+  // Arabic counts: 1 has its own word, 3-10 take the plural, 11+ the singular.
+  function nOf(n, one, few, many) { return n === 1 ? one : (n >= 3 && n <= 10 ? n + ' ' + few : n + ' ' + many); }
   // The one converted retail price a visitor outside Egypt sees. null when the exchange rate is missing,
   // so callers fall back to the Egyptian retail price instead of printing 0 or NaN.
   function abroadPrice(p) {
@@ -195,7 +197,7 @@
   function card(p) {
     var cc = cardCols(p), rep = cc.length ? cc[Math.floor(cc.length / 2)] : null;
     return '<article class="card" tabindex="0" data-act="open" data-id="' + p.id + '">' +
-      '<div class="img' + (rep ? ' col' : '') + '" data-lbg="' + esc(rep ? rep.img : (p.images[0] || '')) + '"' + (rep ? ' data-base="' + esc(rep.img) + '" data-cyc="' + cc.map(function (c) { return c.img; }).join(' ') + '"' : '') + ' role="img" aria-label="' + esc(p.name) + '">' + (p.has_colors ? '<span class="bd">' + avail(p) + ' لون</span>' : '') + '</div>' +
+      '<div class="img' + (rep ? ' col' : '') + '" data-lbg="' + esc(rep ? rep.img : (p.images[0] || '')) + '"' + (rep ? ' data-base="' + esc(rep.img) + '" data-cyc="' + cc.map(function (c) { return c.img; }).join(' ') + '"' : '') + ' role="img" aria-label="' + esc(p.name) + '">' + (p.has_colors ? '<span class="bd">' + nOf(avail(p), 'لون واحد', 'ألوان', 'لون') + '</span>' : '') + '</div>' +
       '<div class="cb"><span class="cat">' + esc(p.category) + '</span><h3>' + esc(p.name) + '</h3>' + specChips(p) +
       '<div class="pr"><b>' + fxp(p) + '</b><span>/ ' + esc(p.unit) + '</span></div></div></article>';
   }
@@ -219,15 +221,15 @@
         S.colors.map(function (k) { return '<button class="spool' + (S.colorF === k.id ? ' on' : '') + '" style="--c:' + esc(k.hex) + '" data-act="cfilter" data-id="' + k.id + '" title="' + esc(cl(k)) + '" aria-label="' + esc(cl(k)) + '"></button>'; }).join('') + '</div></section>';
     }
     if (cres.length) {
-      h += '<section id="cres"><div class="sec"><h2>نتائج الألوان</h2><span class="mut">' + cres.length + ' لون' + (cres.length > 48 ? ' (أول 48)' : '') + '</span></div><div class="cgrid">' +
+      h += '<section id="cres"><div class="sec"><h2>نتائج الألوان</h2><span class="mut">' + nOf(cres.length, 'لون واحد', 'ألوان', 'لون') + (cres.length > 48 ? ' (أول 48)' : '') + '</span></div><div class="cgrid">' +
         cres.slice(0, 48).map(function (k) {
           var ps = S.products.filter(function (p) { return p.color_ids.indexOf(k.id) > -1; }).slice(0, 4);
           return '<div class="ct"><button class="cimg" data-act="zc" data-id="' + k.id + '" data-lbg="' + esc(k.img || k.t) + '" aria-label="' + esc(cl(k)) + '"></button><b>' + esc(k.code) + '</b>' +
             ps.map(function (p) { return '<button class="g sm" data-act="open" data-id="' + p.id + '">' + esc(p.name) + '</button>'; }).join('') + '</div>';
         }).join('') + '</div></section>';
     }
-    h += '<section id="products"><div class="sec"><h2>المنتجات</h2><span class="mut">' + list.length + ' منتج</span></div><div class="tiles">' +
-      '<button class="tile' + (!S.cat ? ' on' : '') + '" data-act="tile" data-v=""><b>الكل</b></button>' + cats.map(function (k) { return '<button class="tile' + (S.cat === k ? ' on' : '') + '" data-act="tile" data-v="' + esc(k) + '"><i style="' + bg(cimg[k]) + '"></i><span>' + esc(k) + '<small>' + count[k] + ' منتج</small></span></button>'; }).join('') + '</div><div class="grid" style="margin-top:14px">' +
+    h += '<section id="products"><div class="sec"><h2>المنتجات</h2><span class="mut">' + nOf(list.length, 'منتج واحد', 'منتجات', 'منتج') + '</span></div><div class="tiles">' +
+      '<button class="tile' + (!S.cat ? ' on' : '') + '" data-act="tile" data-v=""><b>الكل</b></button>' + cats.map(function (k) { return '<button class="tile' + (S.cat === k ? ' on' : '') + '" data-act="tile" data-v="' + esc(k) + '"><i style="' + bg(cimg[k]) + '"></i><span>' + esc(k) + '<small>' + nOf(count[k], 'منتج واحد', 'منتجات', 'منتج') + '</small></span></button>'; }).join('') + '</div><div class="grid" style="margin-top:14px">' +
       (list.length ? list.map(card).join('') : cres.length ? '' : '<div class="panel" style="grid-column:1/-1;text-align:center"><h3>لا توجد منتجات مطابقة</h3><p class="mut">جرّب كلمة بحث أخرى، أو امسح الفلاتر لعرض كل المنتجات.</p><button data-act="clear">مسح الفلاتر</button></div>') + '</div></section>';
     app.innerHTML = h;
     lazyBg();
@@ -257,14 +259,14 @@
     html.push('<div class="pp">');
     html.push('<nav class="crumbs" aria-label="مسار"><a href="#/">الرئيسية</a><span>/</span><a href="#/">' + esc(p.category) + '</a><span>/</span><b>' + esc(p.name) + '</b></nav>');
     html.push('<header class="pp-head"><div class="pp-h1"><span class="eyebrow">' + esc(p.category) + '</span><h1>' + esc(p.name) + '</h1>' +
-      (p.name_en ? '<p class="pp-en" dir="ltr">' + esc(p.name_en) + '</p>' : '') + specChips(p, true) +
+      (p.name_en && document.documentElement.lang !== 'en' ? '<p class="pp-en" dir="ltr">' + esc(p.name_en) + '</p>' : '') + specChips(p, true) +
       '<div class="pp-price"><b>' + (abroad() ? fxp(p) : egp(p.p_retail)) + '</b><span>/ ' + esc(p.unit) + '</span>' +
       (abroad() ? '' : (same(p) ? '<small>سعر موحد</small>' : '<small>نصف جملة ' + egp(p.p_half) + ' · جملة ' + egp(p.p_whole) + '</small>')) + '</div>' +
       '<div class="pp-sel" id="ppsel" hidden></div></div>' +
       shareMenu(p) + '</header>');
     html.push('<div class="pp-grid"><div class="pp-media"><div class="img zoomable" id="gm" data-act="zoomimg" title="تكبير" style="' + bg(heroImg(p)) + '"></div>' +
       (!p.has_colors && p.images.length > 1 ? '<div class="gal">' + p.images.map(function (u, i) { return '<div class="th' + (i ? '' : ' on') + '" data-act="gal" data-i="' + i + '" data-lbg="' + esc(u) + '"></div>'; }).join('') + '</div>' : '') + '</div>');
-    html.push('<div class="pp-buy"><div class="pp-sec"><h2>الأسعار</h2><div id="tt"></div></div>' +
+    html.push('<div class="pp-buy">' + (abroad() ? '' : '<div class="pp-sec"><h2>الأسعار</h2><div id="tt"></div></div>') +
       (p.has_colors ? (p.color_ids.length ? '<div class="pp-sec"><h2>الألوان المتاحة</h2><input id="cq" placeholder="ابحث باسم اللون أو رقمه…"><div class="sw" id="sw" style="margin-top:8px"></div></div>' : '<p class="err">لا توجد ألوان متاحة لهذا المنتج حالياً.</p>') : '') +
       '<div id="ms"></div></div></div>');
     html.push('<section class="pp-desc">' + (desc.length ? '<div><h2>تفاصيل المنتج</h2><ul class="dl">' + desc.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></div>' : '') +
@@ -349,7 +351,7 @@
     var u = unitPrice(p, q), n = nudge({ p: p, q: q });
     var selNames = keys.map(function (k) { var c = color(k); return c ? cl(c) : ''; }).filter(Boolean);
     var pe = $('#ppsel'); if (pe) { if (selNames.length) { pe.hidden = false; pe.innerHTML = '<small>اللون المختار</small><b>' + esc(selNames.join(' · ')) + '</b>'; } else { pe.hidden = true; pe.innerHTML = ''; } }
-    $('#tt').innerHTML = tiersTable(p, q);
+    var tt = $('#tt'); if (tt) tt.innerHTML = tiersTable(p, q);
     $('#ms').innerHTML = '<div style="padding:0 18px">' + lines + (n && q ? '<div class="nudge">' + esc(n) + '</div>' : '') + '</div><div class="sbar"><div class="tot" style="padding:0 0 8px"><span>' + q + ' ' + esc(p.unit) + ' × ' + (abroad() ? esc(p.sym || '') + locNum(p.p_retail_local || 0) : egp(u)) + '</span><span>' + (abroad() ? esc(p.sym || '') + locNum((p.p_retail_local || 0) * q) : egp(u * q)) + '</span></div><button class="blk lg" data-act="addcart"' + (q ? '' : ' disabled') + '>' + (q ? 'أضف إلى السلة' : (p.has_colors ? 'اختر لوناً وكمية' : 'حدّد الكمية')) + '</button></div>';
   }
   function setSel(k, n) { n = Math.max(0, Math.min(100000, parseInt(n, 10) || 0)); var cp = M.p.has_colors ? capOf(M.p, color(k)) : null; if (cp != null && n > cp) { n = cp; toast('الكمية المطلوبة أكبر من المتاح لهذا اللون'); } if (n) M.sel[k] = n; else delete M.sel[k]; var hc = color(k); if (n && M.p.has_colors && hc && hc.img) { M.hero = hc.id; var g = $('#gm'); if (g) g.style.backgroundImage = "url('" + hc.img + "')"; } mSel(); mColors(); }
@@ -439,7 +441,7 @@
       var pc = { paid: 'p-ok', review: 'p-gold', pending: 'p-new' };
       app.innerHTML = '<h2>طلباتي</h2><form class="panel" id="lk" style="margin-top:0"><b>تتبّع طلب برقمه</b><div class="row"><input name="oid" type="number" placeholder="رقم الطلب" required aria-label="رقم الطلب"><input name="phone" placeholder="رقم الموبايل المسجل في الطلب" required aria-label="رقم الموبايل"><button>بحث</button></div><p id="m" class="err"></p></form>' +
         (list.length ? list.map(function (o) {
-          return '<div class="panel"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>طلب #' + o.id + '</b><span><span class="pill ' + pc[o.payment_status] + '">' + PS[o.payment_status] + '</span> <span class="mut">' + PM[o.payment_method] + '</span></span></div><div class="mut">' + esc(o.created_at) + ' — ' + esc(o.governorate) + '</div>' + track(o) +
+          return '<div class="panel"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>طلب #' + o.id + '</b><span><span class="pill ' + pc[o.payment_status] + '">' + PS[o.payment_status] + '</span> <span class="mut">' + PM[o.payment_method] + '</span></span></div><div class="mut">' + esc(o.local_at || o.created_at) + ' — ' + esc(o.governorate) + '</div>' + track(o) +
             o.items.map(function (i) { return '<div class="it"><span>' + esc(i.name) + (i.color ? ' — ' + esc(i.color) : '') + '</span><span>' + i.qty + ' × ' + egp(i.price_cents) + '</span></div>'; }).join('') +
             '<div class="tot"><span>الإجمالي</span><span>' + egp(o.total_cents) + '</span></div>' + (o.status === 'cancelled' ? '' : (tok[o.id] || own[o.id] ? payBox(o, tok[o.id]) : (o.payment_method === 'cod' ? payBox(o) : '<p class="mut">لتأكيد التحويل تواصل معنا على واتساب.</p>'))) + '<div>' + waOrderBtn(o, 'أرسل تفاصيل الطلب على واتساب') + '</div></div>';
         }).join('') : '<div class="panel">لا توجد طلبات على هذا الجهاز أو الحساب بعد.</div>');
@@ -724,7 +726,7 @@
   function route() {
     var r = location.hash.replace('#/', '').split('?')[0], pdeep = /^p\/(\d+)$/.exec(r);
     if (!location.hash.replace('#', '')) { var pm = /^\/(?:p|product)\/(\d+)\/?$/.exec(location.pathname); if (pm) pdeep = pm; }
-    $('#modal').hidden = true; document.documentElement.classList.remove('lock'); closing = 0; app.className = r === 'admin' ? 'wide' : ''; document.documentElement.classList.toggle('adm-on', r === 'admin');
+    $('#modal').hidden = true; document.documentElement.classList.remove('lock'); closing = 0; app.className = r === 'admin' ? 'wide' : ''; document.documentElement.classList.toggle('adm-on', r === 'admin'); document.documentElement.classList.toggle('cart-on', r === 'cart');
     if (pdeep) { productPage(Number(pdeep[1])); }
     else {
       document.title = document.documentElement.lang === 'en' ? 'Bright Yarns' : 'برايت للخيوط · Bright Yarns';

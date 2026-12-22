@@ -1125,7 +1125,7 @@ function homeHero() {
 app.get(['/p/:id', '/product/:id'], (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
   const id = Number(req.params.id);
-  const p = Number.isInteger(id) && id > 0 ? db.prepare('SELECT * FROM products WHERE id=? AND active=1').get(id) : null;
+  const p = Number.isInteger(id) && id > 0 ? db.prepare('SELECT * FROM products WHERE id=? AND active=1 AND hidden=0').get(id) : null;
   if (!p) return res.redirect(302, '/');
   let img = '';
   const pi = db.prepare('SELECT id FROM product_images WHERE product_id=? ORDER BY sort,id LIMIT 1').get(p.id);
