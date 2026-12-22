@@ -1007,7 +1007,7 @@ function orgLd(base, lang) {
       : 'مصنع مصري لخيوط القطن والبوليستر: كوتن بارليه، كروشيه، مالونيه، مكرمية وخيوط حياكة. بيع بالقطعة وبالجملة.',
     address: { '@type': 'PostalAddress', streetAddress: 'المنطقة الصناعية الثالثة', addressLocality: 'السادس من أكتوبر', addressRegion: 'الجيزة', addressCountry: 'EG' },
     contactPoint: { '@type': 'ContactPoint', telephone: '+' + (settings().whatsapp_number || ''), contactType: 'sales', areaServed: 'EG', availableLanguage: ['ar', 'en'] },
-    sameAs: ['https://www.instagram.com/bright_for_threads__yarns', 'https://www.facebook.com/share/19xHuZcGUj/']
+    sameAs: ['https://www.instagram.com/bright_for_threads__yarns', 'https://www.facebook.com/M.D.P.Egypt']
   };
 }
 function productLd(base, p, lang, imgs, descOverride) {
