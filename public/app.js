@@ -961,15 +961,17 @@
       b.addEventListener('click', function () { if (S.geo && S.geo.pv) pvSet(''); else pvDlg(); });
       tb.insertBefore(b, tb.firstChild);
     }
-    var label = on ? 'طبيعي' : 'معاينة';
+    var en = (localStorage.getItem('lang') || 'ar') === 'en';
+    var label = en ? (on ? 'Normal' : 'Preview') : (on ? 'طبيعي' : 'معاينة');
     b.className = 'ib pvbtn' + (on ? ' on' : '');
-    b.setAttribute('aria-label', on ? 'رجوع للعرض الطبيعي' : 'معاينة كزائر من بلد');
+    b.setAttribute('aria-label', en ? (on ? 'Back to the normal view' : 'Preview as a visitor from a country') : (on ? 'رجوع للعرض الطبيعي' : 'معاينة كزائر من بلد'));
     b.title = b.getAttribute('aria-label');
     b.innerHTML = ic('globe') + '<span>' + label + '</span>';
   }
   function pvDlg() {
     var cur = (S.geo && S.geo.pv) || '';
-    dlgOpen('معاينة كزائر', '<div class="pvbox" style="border:0;margin:0;padding:0"><label for="pvsel2">اعرض المتجر كزائر من بلد</label><select id="pvsel2">' + PVL.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === cur ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select><small class="mut">العرض ده على متصفحك إنت بس، والزوار مش شايفينه.</small><button type="button" class="g" data-act="dlgx" style="margin-top:10px;width:100%">إغلاق</button></div>');
+    var en = (localStorage.getItem('lang') || 'ar') === 'en';
+    dlgOpen(en ? 'Preview as a visitor' : 'معاينة كزائر', '<div class="pvbox" style="border:0;margin:0;padding:0"><label for="pvsel2">' + (en ? 'Show the store as a visitor from' : 'اعرض المتجر كزائر من بلد') + '</label><select id="pvsel2">' + PVL.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === cur ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select><small class="mut">' + (en ? 'This only changes your own browser; visitors never see it.' : 'العرض ده على متصفحك إنت بس، والزوار مش شايفينه.') + '</small><button type="button" class="g" data-act="dlgx" style="margin-top:10px;width:100%">' + (en ? 'Close' : 'إغلاق') + '</button></div>');
   }
   document.addEventListener('change', function (e) { if (e.target && /^pvsel/.test(e.target.id)) pvSet(e.target.value); });
   function footer() {
