@@ -876,7 +876,7 @@ app.delete('/api/admin/orders/:id', auth, can('orders_delete'), wrap((req, res) 
       'الدفع: ' + (PM[o.payment_method] || o.payment_method || '-') + ' / ' + (PS[o.payment_status] || o.payment_status || '-') + (o.payment_ref ? ' / مرجع: ' + o.payment_ref : ''),
       'الحالة: ' + (ST[o.status] || o.status),
       'الإجمالي: ' + egpAr(o.total_cents) + ' (شحن ' + egpAr(o.shipping_cents || 0) + ')',
-      'التاريخ: ' + o.created_at,
+      'التاريخ: ' + cairoAt(o.created_at),
       o.note ? 'ملاحظة: ' + o.note : '',
       'الأصناف: ' + items.map(i => `${i.name}${i.color ? ' [' + i.color + ']' : ''} ×${i.qty} @ ${egpAr(i.price_cents)}`).join(' ; ')
     ].filter(Boolean).join(' | ');
