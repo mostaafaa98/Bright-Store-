@@ -84,6 +84,7 @@
   for (var g in GOV) D[g] = GOV[g];
 
   var RX = [
+    [/^نصف جملة (.+?) · جملة (.+)$/, function (m, a, b) { var c = function (v) { return v.replace(/\s?ج\.م/, ' EGP').trim(); }; return 'Half-wholesale ' + c(a) + ' · Wholesale ' + c(b); }],
     [/^أقل من (\d+) (.+)$/, function (m, n, u) { return 'Under ' + n + ' ' + tr(u); }], [/^من (\d+) إلى (\d+) (.+)$/, function (m, a, b, u) { return a + ' to ' + b + ' ' + tr(u); }], [/^من (\d+) فأكثر (.+)$/, function (m, n, u) { return n + '+ ' + tr(u); }],
     [/^(.+) — (\d+) (?:ج\.م|EGP)$/, function (m, g, f) { return tr(g) + ' — ' + f + ' EGP'; }], [/^(.+) \+ الشحن$/, '$1 + shipping'], [/^\(سعر (القطاعي|نصف الجملة|الجملة)\)$/, function (m, k) { return '(' + tr(k === 'القطاعي' ? 'قطاعي' : k === 'الجملة' ? 'جملة' : 'نصف جملة').toLowerCase() + ' price)'; }],
     [/^(\d+) (\S+) × (.+) \(سعر (القطاعي|نصف الجملة|الجملة)\)$/, function (m, n, u, p, k) { return n + ' ' + tr(u) + ' × ' + p + ' (' + (k === 'القطاعي' ? 'retail' : k === 'الجملة' ? 'wholesale' : 'half-wholesale') + ' price)'; }],
@@ -102,7 +103,7 @@
   var TOK = [['قطن مصري طويل التيلة 100%', '100% long-staple Egyptian cotton'], ['قطن مصري 100%', '100% Egyptian cotton'], ['كتان مصري 100%', '100% Egyptian linen'], ['أكريليك 100%', '100% acrylic'], ['بوليستر مغزول 100%', '100% spun polyester'], ['بوليستر 100%', '100% polyester'],
     ['طبقتين', '2-ply'], ['أربعة طبقات', '4-ply'], ['ثلاث طبقات', '3-ply'], ['4 طبقات', '4-ply'], ['3 طبقات', '3-ply'], ['محرر مرتين', 'double gassed'], ['محرر', 'gassed'], ['بكرات في العلبة', 'spools per box'], ['بكرة في العلبة', 'spool per box'], ['بكرات', 'spools'], ['شلة في العلبة', 'skeins per box'], ['ألوان متدرجة', 'multi-shade colors'], ['ألوان ثابتة', 'colorfast'], ['مصبوغ', 'dyed'], ['خام', 'raw'], ['سعر موحد', 'One price'],
     ['إبر', 'needles'], ['مم', 'mm'], ['في العلبة', 'per box'], ['أدق من برايت الأساسية', 'finer than standard Bright'], ['أسمك درجة', 'one grade thicker'],['الشحن يُحسب حسب المحافظة قبل تأكيد الطلب.', 'Shipping is calculated by governorate before you confirm the order.'], ['100 جم للشلة (يُباع بالكيلو)', '100 g per skein (sold by the kg)'], ['يُباع بالكيلو', 'Sold by the kg'],
-    ['أكثر من', 'over'], ['للبكرة', 'per spool'], ['للشلة', 'per skein'], ['جم', 'g'], ['متر', 'm'], ['لون', 'colors'], ['برايت للخيوط', 'Bright Yarns'], ['/ علبة', '/ box'], ['/ شلة', '/ skein'], ['/ بكرة', '/ spool'], ['/ كيلو', '/ kg'], ['/ كون', '/ cone'], [' — سعر موحد', ' — one price'], ['سعر موحد', 'One price']];
+    ['أكثر من', 'over'], ['للبكرة', 'per spool'], ['للشلة', 'per skein'], ['متر', 'm'], ['لون', 'colors'], ['برايت للخيوط', 'Bright Yarns'], ['/ علبة', '/ box'], ['/ شلة', '/ skein'], ['/ بكرة', '/ spool'], ['/ كيلو', '/ kg'], ['/ كون', '/ cone'], [' — سعر موحد', ' — one price'], ['سعر موحد', 'One price']];
   function lat(s) { return s.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 1632); }); }
   function tr(s) { return D[s] || s; }
   function prodName(s) {
@@ -119,7 +120,7 @@
     var r = D[s] || prodName(s); if (!r) { for (var i = 0; i < RX.length; i++) if (RX[i][0].test(s)) { r = s.replace(RX[i][0], RX[i][1]); break; } }
     if (!r && s.indexOf('ج.م') > -1) r = s.replace(/\s?ج\.م/, ' EGP');
     if (!r) { var m = s.match(/^(.+?) — (\d+) لون$/); if (m) r = (D[m[1]] || m[1]) + ' — ' + m[2] + ' colors'; }
-    if (!r) { var x = s, ch = false; TOK.forEach(function (k) { if (x.indexOf(k[0]) > -1) { x = x.split(k[0]).join(k[1]); ch = true; } }); if (ch) r = x.replace(/\s*•\s*/g, ' • '); }
+    if (!r) { var x = s, ch = false; if (/جم(?![\u0621-\u064A])/.test(x)) { x = x.replace(/جم(?![\u0621-\u064A])/g, 'g'); ch = true; } TOK.forEach(function (k) { if (x.indexOf(k[0]) > -1) { x = x.split(k[0]).join(k[1]); ch = true; } }); if (ch) r = x.replace(/\s*•\s*/g, ' • '); }
     if (r) r = lat(r).replace(/،/g, ','); else if (/[\u0660-\u0669]/.test(s) && !/[\u0621-\u064A]/.test(s)) r = lat(s);
     if (!r) return t;
     return t.replace(s, r);
