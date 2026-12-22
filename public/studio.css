@@ -542,9 +542,10 @@ body.pvon{padding-bottom:54px}
 /* The floating WhatsApp and assistant buttons sat on top of the checkout fields and the dashboard sidebar. */
 .cart-on .wa, .cart-on .ai-fab, .adm-on .wa, .adm-on .ai-fab { display: none !important; }
 
-/* زر معاينة الزائر في الهيدر — للأدمن بس */
-#nav .pvbtn{color:#8a6d1f;gap:6px}
-#nav .pvbtn.on{background:#8a6d1f;color:#fff;border-radius:12px;padding-inline:10px}
-html[data-theme=dark] #nav .pvbtn{color:#e2c777}
-html[data-theme=dark] #nav .pvbtn.on{background:#e2c777;color:#231c0c}
-@media(max-width:600px){#nav .pvbtn span{display:none}}
+/* زر معاينة الزائر في أدوات الهيدر — للأدمن بس */
+.top .tools .pvbtn{display:inline-flex;align-items:center;gap:5px;width:auto;padding:0 9px;border:1px solid #c9b48a;border-radius:12px;color:#8a6d1f;font-size:12px;font-weight:700;line-height:1}
+.top .tools .pvbtn .ic{width:17px;height:17px}
+.top .tools .pvbtn.on{background:#8a6d1f;border-color:#8a6d1f;color:#fff}
+html[data-theme=dark] .top .tools .pvbtn{color:#e2c777;border-color:#5b4a26}
+html[data-theme=dark] .top .tools .pvbtn.on{background:#e2c777;border-color:#e2c777;color:#231c0c}
+@media(max-width:420px){.top .tools .pvbtn{font-size:11px;padding:0 7px;gap:4px}}

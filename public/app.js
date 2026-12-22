@@ -85,10 +85,9 @@
   function nav() {
     var n = cartCount(), h = '<a class="nl tabh" href="#/">' + ic('house') + '<span>الرئيسية</span></a><a class="nl" href="#/orders">' + ic('box') + '<span>طلباتي</span></a>';
     if (S.user && (S.user.role === 'admin' || S.user.role === 'staff')) h += '<a class="nl" href="#/admin">' + ic('gear') + '<span>لوحة التحكم</span></a>';
-    if (S.user && S.user.role === 'admin') h = '<button class="nl pvbtn' + (S.geo && S.geo.pv ? ' on' : '') + '" data-act="pvopen" aria-label="معاينة كزائر من بلد">' + ic('globe') + '<span>' + (S.geo && S.geo.pv ? 'عرض طبيعي' : 'معاينة كزائر') + '</span></button>' + h;
     h += S.user ? '<button class="nl" data-act="logout">' + ic('user') + '<span>خروج</span></button>' : '<a class="nl" href="#/login">' + ic('user') + '<span>دخول</span></a>';
     h += '<a class="cartbtn" href="#/cart" aria-label="السلة">' + ic('cart') + '<span class="cnt' + (n ? '' : ' z') + '" id="cnt">' + n + '</span></a>';
-    $('#nav').innerHTML = h; tabOn(); cartbar();
+    $('#nav').innerHTML = h; tabOn(); cartbar(); pvButton();
   }
   function msg(t, ok) { var e = $('#m'); if (e) { e.className = ok ? 'ok' : 'err'; e.textContent = t; } }
   function nudge(g) {
@@ -820,7 +819,6 @@
     else if (a === 'odel') oDelDlg(id);
     else if (a === 'oedit') oEditDlg(id);
     else if (a === 'dlgx') dlgClose();
-    else if (a === 'pvopen') { if (S.geo && S.geo.pv) pvSet(''); else pvDlg(); }
     else if (a === 'pvoff') pvSet('');
     else if (a === 'nclear') api('/admin/notify-alerts/seen', { method: 'POST', body: {} }).then(function () { aOrders($('#abody')); }).catch(function (x) { toast(x.message); });
     else if (a === 'opurge') { if (confirm('حذف كل الطلبات الملغاة نهائياً؟ لا يمكن التراجع.')) api('/admin/orders/purge-cancelled', { method: 'POST', body: {} }).then(function (r) { toast('تم حذف ' + r.deleted + ' طلب'); aOrders($('#abody')); }).catch(function (x) { toast(x.message); }); }
@@ -952,6 +950,22 @@
     if (!el) { el = document.createElement('div'); el.id = 'pvbar'; el.className = 'pvbar'; document.body.insertBefore(el, document.body.firstChild); }
     el.innerHTML = '<span>معاينة كزائر من <b>' + esc(pvName(c)) + '</b> — الأسعار ' + esc((S.geo && S.geo.cur) || '') + '</span><button type="button" class="g sm" data-act="pvoff">رجوع للعرض الطبيعي</button>';
     el.hidden = false; document.body.classList.add('pvon');
+  }
+  // زر المعاينة في أدوات الهيدر (جنب اللغة والوضع الداكن) — يظهر للأدمن بس
+  function pvButton() {
+    var tb = $('.top .tools'); if (!tb) return;
+    var b = tb.querySelector('#pvbtn'), on = !!(S.geo && S.geo.pv);
+    if (!(S.user && S.user.role === 'admin')) { if (b) b.remove(); return; }
+    if (!b) {
+      b = document.createElement('button'); b.id = 'pvbtn'; b.type = 'button'; b.className = 'ib pvbtn';
+      b.addEventListener('click', function () { if (S.geo && S.geo.pv) pvSet(''); else pvDlg(); });
+      tb.insertBefore(b, tb.firstChild);
+    }
+    var label = on ? 'طبيعي' : 'معاينة';
+    b.className = 'ib pvbtn' + (on ? ' on' : '');
+    b.setAttribute('aria-label', on ? 'رجوع للعرض الطبيعي' : 'معاينة كزائر من بلد');
+    b.title = b.getAttribute('aria-label');
+    b.innerHTML = ic('globe') + '<span>' + label + '</span>';
   }
   function pvDlg() {
     var cur = (S.geo && S.geo.pv) || '';
