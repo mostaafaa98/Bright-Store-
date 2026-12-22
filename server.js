@@ -128,8 +128,12 @@ function visitorGeo(req) {
   const ck = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('bg_geo='));
   const cookieCountry = ck ? ck.slice(7).trim().toUpperCase() : '';
   if (/^[A-Z]{2}$/.test(cookieCountry)) return geoOf(cookieCountry, true);
-  const c = String(req.headers['cf-ipcountry'] || '').trim().toUpperCase();
-  return geoOf(c || 'EG', false);
+  let c = String(req.headers['cf-ipcountry'] || '').trim().toUpperCase();
+  // XX = Cloudflare could not locate the IP, T1 = Tor; anything malformed is treated the same way.
+  // The shop only ships inside Egypt, so an unknown country shows the Egyptian shop (EGP + the three tiers)
+  // instead of dropping a real Egyptian visitor into the foreign, retail-only view.
+  if (!/^[A-Z]{2}$/.test(c) || c === 'XX' || c === 'T1') c = 'EG';
+  return geoOf(c, false);
 }
 const isEgVisitor = req => visitorGeo(req).eg;
 const tier = (p, q, s) => q >= +s.whole_min ? p.p_whole : q >= +s.half_min ? p.p_half : p.p_retail;
@@ -375,15 +379,18 @@ app.delete('/api/admin/projects/:id', auth, can('products'), wrap((req, res) => 
 const publicCache = res => res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=600');
 app.get('/api/products', wrap(async (req, res) => {
   const eg = isEgVisitor(req);
-  res.set('Vary', 'CF-IPCountry');
-  if (eg) publicCache(res); else res.set('Cache-Control', 'private, no-store');
+  // Per-visitor payload: the browser must never reuse another country's copy (that is what left prices
+  // empty in the cart after the visitor's country changed), so it is never cached.
+  res.set('Cache-Control', 'private, no-store').set('Vary', 'CF-IPCountry');
   const list = catalog('active=1 AND hidden=0').map(({ stock, ...p }) => ({ ...p, oos: false }));
   if (!eg) {
     const g = visitorGeo(req), rates = await fxRates(), cur = g.cur, sym = curSym(cur);
     list.forEach(p => {
       const loc = localPrice(p.p_retail, rates, cur);
       p.p_retail_local = loc ? loc.amount : null; p.cur = cur; p.sym = sym;
-      delete p.p_retail; delete p.p_half; delete p.p_whole;   // foreign visitors see one retail price only
+      // The retail price in EGP is public; the half-wholesale and wholesale tiers are not sent abroad.
+      p.p_retail_egp = p.p_retail;
+      delete p.p_retail; delete p.p_half; delete p.p_whole;
     });
   }
   res.json(list);

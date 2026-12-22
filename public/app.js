@@ -11,8 +11,20 @@
   function egp(c) { var v = c / 100; var en = document.documentElement.lang === 'en'; return (v % 1 ? v.toFixed(2) : v).toLocaleString(en ? 'en-US' : 'ar-EG') + (en ? ' EGP' : ' ج.م'); }
   // Outside Egypt the store shows one price: the retail price, converted on the server to the visitor's currency.
   function abroad() { return !S.geo.eg; }
+  // The one converted retail price a visitor outside Egypt sees. null when the exchange rate is missing,
+  // so callers fall back to the Egyptian retail price instead of printing 0 or NaN.
+  function abroadPrice(p) {
+    if (!p) return null;
+    if (p.p_retail_local != null && p.p_retail_local !== '') return { sym: p.sym || '', n: Number(p.p_retail_local) };
+    return null;
+  }
+  function foreignTotal() {
+    var t = 0, ok = true;
+    groups().forEach(function (g) { var ap = abroadPrice(g.p); if (ap) t += ap.n * g.q; else ok = false; });
+    return ok ? t : null;
+  }
   function locNum(v) { v = Math.round((v || 0) * 100) / 100; return v.toLocaleString('en-US'); }
-  function fxp(p) { return (p && p.p_retail_local != null) ? esc(p.sym || '') + locNum(p.p_retail_local) : egp(p.p_retail); }
+  function fxp(p) { var ap = abroadPrice(p); return ap ? esc(ap.sym) + locNum(ap.n) : egp(p && (p.p_retail != null ? p.p_retail : p.p_retail_egp)); }
   function localSub(gs) { var t = 0; gs.forEach(function (g) { t += (g.p.p_retail_local || 0) * g.q; }); return t; }
   function waWholesale() { return ''; }
   function toast(t) { var e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 2400); }
@@ -64,10 +76,19 @@
     var hs = location.hash || '#/', els = document.querySelectorAll('#nav a');
     for (var i = 0; i < els.length; i++) { var h = els[i].getAttribute('href'); els[i].classList.toggle('on', h === '#/' ? (hs === '#/' || hs === '#' || hs === '') : hs.indexOf(h) === 0); }
   }
+  // The last order's details stay on this device only, and are never written into the form by themselves:
+  // a phone or laptop can be handed to someone else, and the form would then carry a stranger's name.
   function prefill() {
-    var f = $('#co'); if (!f) return; var c; try { c = JSON.parse(localStorage.getItem('cust') || 'null'); } catch (e) { c = null; } if (!c) return;
-    ['name', 'phone', 'governorate', 'area', 'address'].forEach(function (k) { if (f[k] && !f[k].value && c[k]) f[k].value = c[k]; });
+    var f = $('#co'); if (!f) return; var c = null; try { c = JSON.parse(localStorage.getItem('cust') || 'null'); } catch (e) { c = null; }
+    var b = $('#usecust'); if (b) b.hidden = !(c && (c.name || c.phone || c.address));
     coSummary();
+  }
+  function useCust() {
+    var f = $('#co'); if (!f) return; var c = null; try { c = JSON.parse(localStorage.getItem('cust') || 'null'); } catch (e) { c = null; }
+    if (!c) return;
+    ['name', 'phone', 'governorate', 'area', 'address'].forEach(function (k) { if (f[k] && c[k]) f[k].value = c[k]; });
+    var b = $('#usecust'); if (b) b.hidden = true;
+    toast('تمت تعبئة بيانات آخر طلب على الجهاز ده');
   }
   function nav() {
     var n = cartCount(), h = '<a class="nl tabh" href="#/">' + ic('house') + '<span>الرئيسية</span></a><a class="nl" href="#/orders">' + ic('box') + '<span>طلباتي</span></a>';
@@ -336,7 +357,8 @@
   // ---------- السلة والطلب (بدون حساب) ----------
   function coSummary() {
     var f = $('#co'); if (!f) return; var sub = cartTotal();
-    $('#sum').innerHTML = '<div class="tot"><span>الإجمالي</span><span>' + (abroad() ? esc((S.geo && S.geo.sym) || '') + locNum(localSub(groups())) : egp(sub)) + '</span></div><div class="mut"><span>المبلغ لا يشمل الشحن. تتواصل معك شركة الشحن لتحديده.</span></div>';
+    var ft = abroad() ? foreignTotal() : null;
+    $('#sum').innerHTML = '<div class="tot"><span>الإجمالي</span><span>' + (ft != null ? esc((S.geo && S.geo.sym) || '') + locNum(ft) : egp(sub)) + '</span></div><div class="mut"><span>المبلغ لا يشمل الشحن. تتواصل معك شركة الشحن لتحديده.</span></div>';
   }
   function tierName(g) { return g.q >= S.cfg.wholeMin ? 'سعر الجملة' : g.q >= S.cfg.halfMin ? 'سعر نصف الجملة' : 'سعر القطاعي'; }
   window.BRrefresh = function () { if (M && $('#sw')) mColors(); };
@@ -355,12 +377,13 @@
     var h = '<h2>إتمام الطلب</h2><div class="cols"><div><div class="panel" style="margin-top:0"><h3>المنتجات</h3>';
     gs.forEach(function (g) {
       var u = unitPrice(g.p, g.q), n = nudge(g);
-      h += '<div class="line"><div class="th2" style="' + bg(cartThumb(g)) + '"></div><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(g.p.name) + '</b><b>' + (abroad() ? esc(g.p.sym || '') + locNum((g.p.p_retail_local || 0) * g.q) : egp(u * g.q)) + '</b></div><div class="mut">' + g.q + ' ' + esc(g.p.unit) + ' × ' + (abroad() ? esc(g.p.sym || '') + locNum(g.p.p_retail_local || 0) : egp(u) + ' (' + tierName(g) + ')') + '</div>';
+      var ap = abroad() ? abroadPrice(g.p) : null;
+      h += '<div class="line"><div class="th2" style="' + bg(cartThumb(g)) + '"></div><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(g.p.name) + '</b><b>' + (ap ? esc(ap.sym) + locNum(ap.n * g.q) : egp(u * g.q)) + '</b></div><div class="mut">' + g.q + ' ' + esc(g.p.unit) + ' × ' + (ap ? esc(ap.sym) + locNum(ap.n) : egp(u) + ' (' + tierName(g) + ')') + '</div>';
       g.lines.forEach(function (l) { var c = color(l.cid); h += '<div class="it"><span>' + (l.cid && c ? '<i class="dotc cdot" style="' + esc(cbg(c)) + '"></i> <b class="ccode">' + esc(cl(c)) + '</b>' : 'الكمية') + '</span><span class="lr">' + step('c', l.key, l.qty) + '<button type="button" class="rm" data-act="cdel" data-k="' + esc(l.key) + '" aria-label="حذف">✕</button></span></div>'; });
       h += (n ? '<div class="nudge">' + esc(n) + '</div>' : '') + '<button class="g sm" style="margin-top:8px" data-act="rmprod" data-id="' + g.p.id + '">إزالة المنتج</button></div></div>';
     });
     var hasW = S.cfg.wallet.number, hasI = S.cfg.instapay.number || S.cfg.instapay.handle || S.cfg.instapay.qr;
-    h += '</div><form class="panel" id="co"><h3>بيانات التوصيل</h3><p class="mut" style="margin-top:-6px">لا تحتاج لإنشاء حساب. اكتب بياناتك وأكّد الطلب.</p>' +
+    h += '</div><form class="panel" id="co"><h3>بيانات التوصيل</h3><p class="mut" style="margin-top:-6px">لا تحتاج لإنشاء حساب. اكتب بياناتك وأكّد الطلب.</p><button type="button" class="g sm" id="usecust" data-act="usecust" hidden style="margin:0 0 10px">استخدم بيانات آخر طلب</button>' +
       '<div class="row"><div><label for="f1">الاسم</label><input id="f1" name="name" required autocomplete="name" value="' + esc(S.user ? S.user.name : '') + '"></div><div><label for="f2">رقم الموبايل</label><input id="f2" name="phone" required inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx"></div></div>' +
       '<div class="row"><div><label for="f3">المحافظة</label><select id="f3" name="governorate" required><option value="">اختر المحافظة</option>' + S.cfg.zones.map(function (z) { return '<option value="' + esc(z.name) + '">' + esc(z.name) + '</option>'; }).join('') + '</select></div><div><label for="f4">المنطقة / الحي</label><input id="f4" name="area"></div></div>' +
       '<label for="f5">العنوان بالتفصيل</label><textarea id="f5" name="address" required placeholder="الشارع، رقم العقار، علامة مميزة"></textarea><label for="f6" style="margin-top:8px">ملاحظات (اختياري)</label><input id="f6" name="note">' +
@@ -809,6 +832,7 @@
     else if (a === 'utoggle') api('/admin/users/' + id, { method: 'PATCH', body: { active: t.dataset.v === '1' } }).then(function () { aUsers($('#abody')); }).catch(function (x) { toast(x.message); });
     else if (a === 'upass') { var np = prompt('كلمة المرور الجديدة (8 أحرف على الأقل)'); if (np) api('/admin/users/' + id, { method: 'PATCH', body: { password: np } }).then(function () { toast('تم تغيير كلمة المرور'); }).catch(function (x) { toast(x.message); }); }
     else if (a === 'udel') { if (confirm('حذف هذا الحساب؟')) api('/admin/users/' + id, { method: 'DELETE' }).then(function () { toast('تم حذف الحساب'); aUsers($('#abody')); }).catch(function (x) { toast(x.message); }); }
+    else if (a === 'usecust') useCust();
     else if (a === 'cdel') { delete S.cart[k]; saveCart(); cart(); }
     else if (a === 'rmprod') { Object.keys(S.cart).forEach(function (key) { if (key.split(':')[0] === id) delete S.cart[key]; }); saveCart(); cart(); }
     else if (a === 'open') openProduct(id);
