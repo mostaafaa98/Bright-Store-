@@ -1,7 +1,9 @@
 (function () {
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var app = $('#app'), S = { geo: { eg: true, sym: '' }, user: null, token: localStorage.getItem('token'), cfg: { zones: [], wallet: {}, instapay: {} }, products: [], colors: [], cart: {}, cat: '', colorF: null, A: { tab: 'home', f: {}, rep: { by: 'product' }, aq: '' }, edit: null, pc: {}, qr: '', my: [] };
-  try { S.cart = JSON.parse(localStorage.getItem('cart') || '{}'); S.my = JSON.parse(localStorage.getItem('myorders') || '[]'); } catch (e) {}
+  try { S.cart = JSON.parse(localStorage.getItem('cart') || '{}'); S.my = JSON.parse(sessionStorage.getItem('myorders') || '[]'); } catch (e) {}
+  // لا تبقى بيانات عميل ولا قائمة طلبات على الجهاز: الطلبات لهذه الجلسة فقط، والبيانات المحفوظة سابقاً تُمحى
+  try { localStorage.removeItem('cust'); localStorage.removeItem('myorders'); } catch (e) {}
   var ST = { new: 'جديد', processing: 'قيد التجهيز', shipped: 'تم الشحن', delivered: 'تم التسليم', cancelled: 'ملغي' };
   var PS = { pending: 'غير مدفوع', review: 'بانتظار المراجعة', paid: 'مدفوع' };
   var PM = { cod: 'عند الاستلام', wallet: 'فودافون كاش', instapay: 'إنستا باي' };
@@ -78,23 +80,12 @@
     var hs = location.hash || '#/', els = document.querySelectorAll('#nav a');
     for (var i = 0; i < els.length; i++) { var h = els[i].getAttribute('href'); els[i].classList.toggle('on', h === '#/' ? (hs === '#/' || hs === '#' || hs === '') : hs.indexOf(h) === 0); }
   }
-  // The last order's details stay on this device only, and are never written into the form by themselves:
-  // a phone or laptop can be handed to someone else, and the form would then carry a stranger's name.
-  function prefill() {
-    var f = $('#co'); if (!f) return; var c = null; try { c = JSON.parse(localStorage.getItem('cust') || 'null'); } catch (e) { c = null; }
-    var b = $('#usecust'); if (b) b.hidden = !(c && (c.name || c.phone || c.address));
-    coSummary();
-  }
-  function useCust() {
-    var f = $('#co'); if (!f) return; var c = null; try { c = JSON.parse(localStorage.getItem('cust') || 'null'); } catch (e) { c = null; }
-    if (!c) return;
-    ['name', 'phone', 'governorate', 'area', 'address'].forEach(function (k) { if (f[k] && c[k]) f[k].value = c[k]; });
-    var b = $('#usecust'); if (b) b.hidden = true;
-    toast('تمت تعبئة بيانات آخر طلب على الجهاز ده');
-  }
+  // بيانات العميل لا تُحفظ على الجهاز: المتصفح ممكن يكون مشترك، فالبيانات تُمحى بعد الطلب
+  function prefill() { var f = $('#co'); if (!f) return; coSummary(); }
   function nav() {
     var n = cartCount(), h = '<a class="nl tabh" href="#/">' + ic('house') + '<span>الرئيسية</span></a><a class="nl" href="#/orders">' + ic('box') + '<span>طلباتي</span></a>';
     if (S.user && (S.user.role === 'admin' || S.user.role === 'staff')) h += '<a class="nl" href="#/admin">' + ic('gear') + '<span>لوحة التحكم</span></a>';
+    if (S.user && S.user.role === 'admin') h = '<button class="nl pvbtn' + (S.geo && S.geo.pv ? ' on' : '') + '" data-act="pvopen" aria-label="معاينة كزائر من بلد">' + ic('globe') + '<span>' + (S.geo && S.geo.pv ? 'عرض طبيعي' : 'معاينة كزائر') + '</span></button>' + h;
     h += S.user ? '<button class="nl" data-act="logout">' + ic('user') + '<span>خروج</span></button>' : '<a class="nl" href="#/login">' + ic('user') + '<span>دخول</span></a>';
     h += '<a class="cartbtn" href="#/cart" aria-label="السلة">' + ic('cart') + '<span class="cnt' + (n ? '' : ' z') + '" id="cnt">' + n + '</span></a>';
     $('#nav').innerHTML = h; tabOn(); cartbar();
@@ -148,6 +139,7 @@
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
     alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',
     share: '<path d="M12 15V4"/><path d="m8 8 4-4 4 4"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.6 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.6-4-9s1.3-6.4 4-9z"/>',
     link: '<path d="M9.5 14.5 14.5 9.5"/><path d="M11 7.5 13 5.5a4 4 0 0 1 5.6 5.6l-2 2"/><path d="M13 16.5 11 18.5a4 4 0 0 1-5.6-5.6l2-2"/>'
   };
   function ic(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>'; }
@@ -385,7 +377,7 @@
       h += (n ? '<div class="nudge">' + esc(n) + '</div>' : '') + '<button class="g sm" style="margin-top:8px" data-act="rmprod" data-id="' + g.p.id + '">إزالة المنتج</button></div></div>';
     });
     var hasW = S.cfg.wallet.number, hasI = S.cfg.instapay.number || S.cfg.instapay.handle || S.cfg.instapay.qr;
-    h += '</div><form class="panel" id="co"><h3>بيانات التوصيل</h3><p class="mut" style="margin-top:-6px">لا تحتاج لإنشاء حساب. اكتب بياناتك وأكّد الطلب.</p><button type="button" class="g sm" id="usecust" data-act="usecust" hidden style="margin:0 0 10px">استخدم بيانات آخر طلب</button>' +
+    h += '</div><form class="panel" id="co"><h3>بيانات التوصيل</h3><p class="mut" style="margin-top:-6px">لا تحتاج لإنشاء حساب. اكتب بياناتك وأكّد الطلب.</p>' +
       '<div class="row"><div><label for="f1">الاسم</label><input id="f1" name="name" required autocomplete="name" value="' + esc(S.user ? S.user.name : '') + '"></div><div><label for="f2">رقم الموبايل</label><input id="f2" name="phone" required inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx"></div></div>' +
       '<div class="row"><div><label for="f3">المحافظة</label><select id="f3" name="governorate" required><option value="">اختر المحافظة</option>' + S.cfg.zones.map(function (z) { return '<option value="' + esc(z.name) + '">' + esc(z.name) + '</option>'; }).join('') + '</select></div><div><label for="f4">المنطقة / الحي</label><input id="f4" name="area"></div></div>' +
       '<label for="f5">العنوان بالتفصيل</label><textarea id="f5" name="address" required placeholder="الشارع، رقم العقار، علامة مميزة"></textarea><label for="f6" style="margin-top:8px">ملاحظات (اختياري)</label><input id="f6" name="note">' +
@@ -828,13 +820,13 @@
     else if (a === 'odel') oDelDlg(id);
     else if (a === 'oedit') oEditDlg(id);
     else if (a === 'dlgx') dlgClose();
+    else if (a === 'pvopen') { if (S.geo && S.geo.pv) pvSet(''); else pvDlg(); }
     else if (a === 'pvoff') pvSet('');
     else if (a === 'nclear') api('/admin/notify-alerts/seen', { method: 'POST', body: {} }).then(function () { aOrders($('#abody')); }).catch(function (x) { toast(x.message); });
     else if (a === 'opurge') { if (confirm('حذف كل الطلبات الملغاة نهائياً؟ لا يمكن التراجع.')) api('/admin/orders/purge-cancelled', { method: 'POST', body: {} }).then(function (r) { toast('تم حذف ' + r.deleted + ' طلب'); aOrders($('#abody')); }).catch(function (x) { toast(x.message); }); }
     else if (a === 'utoggle') api('/admin/users/' + id, { method: 'PATCH', body: { active: t.dataset.v === '1' } }).then(function () { aUsers($('#abody')); }).catch(function (x) { toast(x.message); });
     else if (a === 'upass') { var np = prompt('كلمة المرور الجديدة (8 أحرف على الأقل)'); if (np) api('/admin/users/' + id, { method: 'PATCH', body: { password: np } }).then(function () { toast('تم تغيير كلمة المرور'); }).catch(function (x) { toast(x.message); }); }
     else if (a === 'udel') { if (confirm('حذف هذا الحساب؟')) api('/admin/users/' + id, { method: 'DELETE' }).then(function () { toast('تم حذف الحساب'); aUsers($('#abody')); }).catch(function (x) { toast(x.message); }); }
-    else if (a === 'usecust') useCust();
     else if (a === 'cdel') { delete S.cart[k]; saveCart(); cart(); }
     else if (a === 'rmprod') { Object.keys(S.cart).forEach(function (key) { if (key.split(':')[0] === id) delete S.cart[key]; }); saveCart(); cart(); }
     else if (a === 'open') openProduct(id);
@@ -907,7 +899,7 @@
     if (fm.id === 'au') api('/auth/' + (fm.dataset.reg === '1' ? 'register' : 'login'), { method: 'POST', body: d }).then(function (r) {
       S.token = r.token; S.user = r.user; localStorage.setItem('token', r.token); nav(); location.hash = '#/'; }).catch(bad);
     else if (fm.id === 'co') { var locAtOrder = abroad() ? localSub(groups()) : null; api('/orders', { method: 'POST', body: Object.assign({}, d, { items: Object.keys(S.cart).map(function (k) { var a = k.split(':'); return { id: Number(a[0]), color: Number(a[1]), qty: S.cart[k] }; }) }) }).then(function (r) {
-      try { localStorage.setItem('cust', JSON.stringify({ name: d.name, phone: d.phone, governorate: d.governorate, area: d.area, address: d.address })); } catch (e) { } S.my.unshift({ id: r.orderId, token: r.token }); S.my = S.my.slice(0, 20); localStorage.setItem('myorders', JSON.stringify(S.my));
+      try { localStorage.removeItem('cust'); localStorage.removeItem('myorders'); } catch (e) { } S.my.unshift({ id: r.orderId, token: r.token }); S.my = S.my.slice(0, 20); try { sessionStorage.setItem('myorders', JSON.stringify(S.my)); } catch (e) { }
       S.cart = {}; saveCart(); done(r, d, locAtOrder); window.scrollTo(0, 0); }).catch(bad); }
     else if (fm.id === 'lk') api('/orders/lookup', { method: 'POST', body: { id: d.oid, phone: d.phone } }).then(function (r) {
       if (!r.length) { msg('لا يوجد طلب بهذه البيانات'); again(); return; }
@@ -961,7 +953,11 @@
     el.innerHTML = '<span>معاينة كزائر من <b>' + esc(pvName(c)) + '</b> — الأسعار ' + esc((S.geo && S.geo.cur) || '') + '</span><button type="button" class="g sm" data-act="pvoff">رجوع للعرض الطبيعي</button>';
     el.hidden = false; document.body.classList.add('pvon');
   }
-  document.addEventListener('change', function (e) { if (e.target && e.target.id === 'pvsel') pvSet(e.target.value); });
+  function pvDlg() {
+    var cur = (S.geo && S.geo.pv) || '';
+    dlgOpen('معاينة كزائر', '<div class="pvbox" style="border:0;margin:0;padding:0"><label for="pvsel2">اعرض المتجر كزائر من بلد</label><select id="pvsel2">' + PVL.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === cur ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select><small class="mut">العرض ده على متصفحك إنت بس، والزوار مش شايفينه.</small><button type="button" class="g" data-act="dlgx" style="margin-top:10px;width:100%">إغلاق</button></div>');
+  }
+  document.addEventListener('change', function (e) { if (e.target && /^pvsel/.test(e.target.id)) pvSet(e.target.value); });
   function footer() {
     var c = S.cfg; $('#foot').innerHTML = '<div class="ft"><div><img class="flogo" src="/img/logo.png" alt="Bright" width="70" height="79"><b style="color:#fff;font-size:17px">' + esc(c.shop) + '</b><p>مصنع مصري لخيوط القطن والبوليستر: كوتن بارليه، كروشيه، تطريز، مكرمية وخيوط حياكة. نبيع بالقطعة وبالجملة.</p></div><div><h4>تواصل معنا</h4>' + '<p>العنوان: المنطقة الصناعية الثالثة، السادس من أكتوبر، الجيزة، مصر</p>' + (c.whatsapp ? '<p>اتصال وواتساب: <bdi dir="ltr">0' + esc(String(c.whatsapp).slice(2)) + '</bdi></p><p class="fsoc"><a href="tel:+' + esc(c.whatsapp) + '">' + ic('phone') + '<span>اتصال</span></a><a target="_blank" rel="noopener" href="https://wa.me/' + esc(c.whatsapp) + '">' + ic('chat') + '<span>واتساب</span></a></p>' : '') + '<p class="fsoc"><a target="_blank" rel="noopener" href="' + IG + '">' + SI.ig + '<span>انستجرام</span></a><a target="_blank" rel="noopener" href="' + FB + '">' + SI.fb + '<span>فيسبوك</span></a></p><small>© ' + new Date().getFullYear() + ' ' + esc(c.shop) + '</small></div></div>';
   }
