@@ -64,7 +64,7 @@
   }
   function heroImg(p) { if (!p.has_colors) return p.images[0]; var id = heroId(p), c = id && color(id); return c ? c.img : p.images[0]; }
   function color(id) { return S.colors.filter(function (c) { return c.id === Number(id); })[0]; }
-  function unitPrice(p, q) { return q >= S.cfg.wholeMin ? p.p_whole : q >= S.cfg.halfMin ? p.p_half : p.p_retail; }
+  function unitPrice(p, q) { return p.p_retail; } // سعر قطاعي واحد لكل الكميات
   function saveCart() { localStorage.setItem('cart', JSON.stringify(S.cart)); nav(); }
   function groups() {
     var g = {};
@@ -92,13 +92,7 @@
     $('#nav').innerHTML = h; tabOn(); cartbar(); pvButton();
   }
   function msg(t, ok) { var e = $('#m'); if (e) { e.className = ok ? 'ok' : 'err'; e.textContent = t; } }
-  function nudge(g) {
-    if (abroad()) return '';
-    var u = unitPrice(g.p, g.q), c = S.cfg;
-    if (g.q < c.halfMin && g.p.p_half < u) return 'أضف ' + (c.halfMin - g.q) + ' ' + g.p.unit + ' لتحصل على سعر نصف الجملة ' + egp(g.p.p_half);
-    if (g.q < c.wholeMin && g.p.p_whole < u) return 'أضف ' + (c.wholeMin - g.q) + ' ' + g.p.unit + ' لتحصل على سعر الجملة ' + egp(g.p.p_whole);
-    return '';
-  }
+  function nudge(g) { return ''; }
   function bg(u) { return u ? "background-image:url('" + esc(u) + "')" : ''; }
   // Images below the fold are only requested when they come near the viewport.
   var lbgObs = window.IntersectionObserver ? new IntersectionObserver(function (es) {
@@ -151,17 +145,10 @@
     if (n) b.innerHTML = '<a href="#/cart">' + ic('cart') + '<span>السلة (' + n + ')</span><b>' + (abroad() ? '' : egp(cartTotal())) + '</b><em>إتمام الطلب</em></a>';
   }
   function same(p) { return p.p_retail === p.p_half && p.p_half === p.p_whole; }
-  function ladder(p) {
-    if (abroad() || same(p)) return '';
-    return '<div class="ladder"><div><small>قطاعي</small><b>' + num(p.p_retail) + '</b></div><div><small>من ' + S.cfg.halfMin + '</small><b>' + num(p.p_half) + '</b></div><div class="best"><small>من ' + S.cfg.wholeMin + '</small><b>' + num(p.p_whole) + '</b></div></div>';
-  }
+  function ladder(p) { return ''; }
   function tiersTable(p, q) {
     if (abroad()) return '<div class="pr"><b>' + fxp(p) + '</b><span>/ ' + esc(p.unit) + '</span></div>';
-    if (same(p)) return '<div class="pr"><b>' + egp(p.p_retail) + '</b><span>/ ' + esc(p.unit) + ' — سعر موحد</span></div>';
-    var c = S.cfg, rows = [['قطاعي', 'أقل من ' + c.halfMin, p.p_retail, q < c.halfMin], ['نصف جملة', 'من ' + c.halfMin + ' إلى ' + (c.wholeMin - 1), p.p_half, q >= c.halfMin && q < c.wholeMin], ['جملة', 'من ' + c.wholeMin + ' فأكثر', p.p_whole, q >= c.wholeMin]];
-    return '<div class="tcards">' + rows.map(function (r) {
-      return '<div class="tcard' + (q && r[3] ? ' on' : '') + '"><small>' + r[0] + '</small><b>' + egp(r[2]) + '</b><span class="q">' + r[1] + ' ' + esc(p.unit) + '</span></div>';
-    }).join('') + '</div>';
+    return '<div class="pr"><b>' + egp(p.p_retail) + '</b><span>/ ' + esc(p.unit) + '</span></div>';
   }
 
   // ---------- المتجر ----------
@@ -207,11 +194,9 @@
     if (!filtering) {
       var ims = cats.map(function (k) { return cimg[k]; }).filter(Boolean).slice(0, 3);
       h += '<section class="hero2"><h1>خيوط قطن مصري، بمئات الألوان</h1>' +
-        '<p>كوتن بارليه وكروشيه ومالونيه ومكرمية وخيوط حياكة من مصنع برايت. اطلب بالقطعة أو بالجملة، ويتحدد السعر تلقائياً حسب كمية طلبك.</p>' +
+        
         '<div class="hrow"><a class="btn" href="#products" data-act="goto" data-v="products">تصفّح المنتجات</a>' +
-        '<a class="btn g" target="_blank" rel="noopener" href="' + WA + '">كلّمنا على واتساب</a></div>' +
-        '<p class="hnote">شحن لكل المحافظات — المبلغ لا يشمل الشحن، وتتواصل معك شركة الشحن لتحديده. الدفع بفودافون كاش أو بإنستا باي.</p></section>' +
-        '<section class="trust"><div>' + ic('leaf') + '<p style="margin:0"><b>قطن مصري <bdi>100%</bdi></b><span>محرر لنعومة ولمعان</span></p></div><div>' + ic('drop') + '<p style="margin:0"><b>ألوان ثابتة</b><span>صبغات أوروبية عالية الجودة</span></p></div><div>' + ic('tag') + '<p style="margin:0"><b>سعر الجملة تلقائياً</b></p></div><div>' + ic('truck') + '<p style="margin:0"><b>شحن لكل المحافظات</b></p></div></section>';
+        '<a class="btn g" target="_blank" rel="noopener" href="' + WA + '">واتساب</a></div></section>';
     }
     if (S.colors.length && S.colors.length < 80) {
       var cn = S.colorF && color(S.colorF);
@@ -228,7 +213,7 @@
     }
     h += '<section id="products"><div class="sec"><h2>المنتجات</h2><span class="mut">' + nOf(list.length, 'منتج واحد', 'منتجات', 'منتج') + '</span></div><div class="tiles-wrap"><div class="tiles" aria-label="تصنيفات المنتجات">' +
       '<button class="tile' + (!S.cat ? ' on' : '') + '" data-act="tile" data-v=""><b>الكل</b></button>' + cats.map(function (k) { return '<button class="tile' + (S.cat === k ? ' on' : '') + '" data-act="tile" data-v="' + esc(k) + '" aria-pressed="' + (S.cat === k) + '"><i style="' + bg(cimg[k]) + '"></i><span>' + esc(dn(k)) + '<small>' + nOf(count[k], 'منتج واحد', 'منتجات', 'منتج') + '</small></span></button>'; }).join('') + '</div></div><div class="grid" style="margin-top:14px">' +
-      (list.length ? list.map(card).join('') : '<div class="panel empty"><h3>لا توجد منتجات مطابقة</h3><p>' + (cres.length ? 'لقينا ألوان مطابقة لبحثك فوق، لكن مفيش منتجات مطابقة' + (S.cat ? ' داخل تصنيف «' + esc(dn(S.cat)) + '»' : '') + '. امسح البحث والفلاتر عشان تشوف كل المنتجات، أو افتح المنتج من نتيجة اللون فوق.' : 'جرّب كلمة بحث أخرى أو كود لون، أو امسح البحث والفلاتر لعرض كل المنتجات.') + '</p><button data-act="clear">مسح البحث والفلاتر</button></div>') + '</div></section>';
+      (list.length ? list.map(card).join('') : '<div class="panel empty"><p>لا توجد منتجات مطابقة.</p><button data-act="clear">مسح البحث والفلاتر</button></div>') + '</div></section>';
     app.innerHTML = h;
     lazyBg();
   }
@@ -259,14 +244,14 @@
     html.push('<header class="pp-head"><div class="pp-h1"><span class="eyebrow">' + esc(p.category) + '</span><h1>' + esc(p.name) + '</h1>' +
       (p.name_en && document.documentElement.lang !== 'en' ? '<p class="pp-en" dir="ltr">' + esc(p.name_en) + '</p>' : '') + specChips(p, true) +
       '<div class="pp-price"><b>' + (abroad() ? fxp(p) : egp(p.p_retail)) + '</b><span>/ ' + esc(p.unit) + '</span>' +
-      (abroad() ? '' : (same(p) ? '<small>سعر موحد</small>' : '<small>نصف جملة ' + egp(p.p_half) + ' · جملة ' + egp(p.p_whole) + '</small>')) + '</div>' +
+       '</div>' +
       '<div class="pp-sel" id="ppsel" hidden></div></div>' +
       shareMenu(p) + '</header>');
     html.push('<div class="pp-grid"><div class="pp-media"><div class="img zoomable" id="gm" data-act="zoomimg" title="تكبير" style="' + bg(heroImg(p)) + '"></div>' +
       (!p.has_colors && p.images.length > 1 ? '<div class="gal">' + p.images.map(function (u, i) { return '<div class="th' + (i ? '' : ' on') + '" data-act="gal" data-i="' + i + '" data-lbg="' + esc(u) + '"></div>'; }).join('') + '</div>' : '') + '</div>');
-    html.push('<div class="pp-buy">' + (abroad() ? '' : '<div class="pp-sec"><h2>الأسعار</h2><div id="tt"></div></div>') +
+    html.push('<div class="pp-buy">' + (abroad() ? '' : '<div class="pp-sec"><h2>السعر</h2><div id="tt"></div></div>') +
       ((desc.length || specs) ? '<details class="pp-details"><summary>تفاصيل المنتج والمواصفات</summary>' + (desc.length ? '<ul class="dl">' + desc.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' : '') + (specs ? '<table class="spec">' + specs + '</table>' : '') + '</details>' : '') +
-      (p.has_colors ? (p.color_ids.length ? '<div class="pp-sec"><h2>الألوان المتاحة <span class="mut">(' + nOf(p.color_ids.length, 'لون واحد', 'ألوان', 'لون') + ')</span></h2><p class="cq-hint"><b>إزاي تطلب؟</b> دوس على اللون عشان تختاره وتحدد الكمية بالزرارين + و−. أيقونة اللوحة على الصورة بتضيف اللون للوحة ألوانك للمقارنة بس، ومش بتضيفه للسلة. الألوان من غير صورة موجودة بالكود، وابحث بالكود تحت.</p><input id="cq" type="search" aria-label="بحث في الألوان بالكود أو الاسم" placeholder="ابحث بكود اللون أو اسمه… مثال: W001"><div class="sw" id="sw" style="margin-top:8px"></div></div>' : '<p class="err">لا توجد ألوان متاحة لهذا المنتج حالياً.</p>') : '') +
+      (p.has_colors ? (p.color_ids.length ? '<div class="pp-sec"><h2>الألوان المتاحة <span class="mut">(' + nOf(p.color_ids.length, 'لون واحد', 'ألوان', 'لون') + ')</span></h2><input id="cq" type="search" aria-label="بحث في الألوان بالكود أو الاسم" placeholder="ابحث بكود اللون أو اسمه… مثال: W001"><div class="sw" id="sw" style="margin-top:8px"></div></div>' : '<p class="err">لا توجد ألوان متاحة لهذا المنتج حالياً.</p>') : '') +
       '<div id="ms"></div></div></div>');
     html.push('<section class="pp-desc">' + (desc.length ? '<div><h2>تفاصيل المنتج</h2><ul class="dl">' + desc.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></div>' : '') +
       (specs ? '<div><h2>المواصفات</h2><table class="spec">' + specs + '</table></div>' : '') + '</section>');
@@ -340,7 +325,7 @@
         '<i' + (c.t ? ' data-lbg="' + esc(c.t) + '"' : ' class="ph"') + ' style="' + esc('background:' + c.hex + '!important;background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important') + '">' + chip + '</i>' +
         '<span class="cd">' + esc(c.code) + '</span>' +
         (c.oos ? '<span class="ox">غير متوفر ›</span>' : (n ? '<span class="mini"><button type="button" data-act="mdec" data-k="' + c.id + '" aria-label="إنقاص">−</button><b>' + n + '</b><button type="button" data-act="minc" data-k="' + c.id + '" aria-label="زيادة">+</button></span>' : (c.name ? '<span class="cn">' + esc(c.name) + '</span>' : ''))) + '</div>';
-    }).join('') || '<div class="empty" style="grid-column:1/-1"><h3>لا توجد ألوان مطابقة</h3><p>تأكد من كود اللون، أو امسح البحث عشان تشوف كل الألوان.</p></div>';
+    }).join('') || '<div class="empty" style="grid-column:1/-1"><p>لا توجد ألوان مطابقة.</p></div>';
     lazyBg();
   }
   function step(kind, key, n) { return '<span class="step"><button class="g sm" data-act="' + kind + 'dec" data-k="' + esc(key) + '" aria-label="إنقاص">−</button><input type="number" min="0" value="' + n + '" data-act="' + kind + 'set" data-k="' + esc(key) + '" aria-label="الكمية"><button class="g sm" data-act="' + kind + 'inc" data-k="' + esc(key) + '" aria-label="زيادة">+</button></span>'; }
@@ -352,7 +337,7 @@
     var selNames = keys.map(function (k) { var c = color(k); return c ? cl(c) : ''; }).filter(Boolean);
     var pe = $('#ppsel'); if (pe) { if (selNames.length) { pe.hidden = false; pe.innerHTML = '<small>اللون المختار</small><b>' + esc(selNames.join(' · ')) + '</b>'; } else { pe.hidden = true; pe.innerHTML = ''; } }
     var tt = $('#tt'); if (tt) tt.innerHTML = tiersTable(p, q);
-    $('#ms').innerHTML = '<div style="padding:0 18px">' + lines + (n && q ? '<div class="nudge">' + esc(n) + '</div>' : '') + '</div><div class="sbar"><div class="tot" style="padding:0 0 8px"><span>' + q + ' ' + esc(p.unit) + ' × ' + (abroad() ? esc(p.sym || '') + locNum(p.p_retail_local || 0) : egp(u)) + '</span><span>' + (abroad() ? esc(p.sym || '') + locNum((p.p_retail_local || 0) * q) : egp(u * q)) + '</span></div><button class="blk lg" data-act="addcart"' + (q ? '' : ' disabled aria-disabled="true"') + '>' + (q ? 'أضف إلى السلة' : (p.has_colors ? 'اختر لوناً أولاً' : 'حدّد الكمية أولاً')) + '</button>' + (q ? '' : '<div class="cta-hint">' + (p.has_colors ? 'دوس على أي لون فوق عشان تفعّل زرار الإضافة' : 'زوّد الكمية بالزرار + عشان تفعّل الإضافة') + '</div>') + '</div>';
+    $('#ms').innerHTML = '<div style="padding:0 18px">' + lines + (n && q ? '<div class="nudge">' + esc(n) + '</div>' : '') + '</div><div class="sbar"><div class="tot" style="padding:0 0 8px"><span>' + q + ' ' + esc(p.unit) + ' × ' + (abroad() ? esc(p.sym || '') + locNum(p.p_retail_local || 0) : egp(u)) + '</span><span>' + (abroad() ? esc(p.sym || '') + locNum((p.p_retail_local || 0) * q) : egp(u * q)) + '</span></div><button class="blk lg" data-act="addcart"' + (q ? '' : ' disabled aria-disabled="true"') + '>' + (q ? 'أضف إلى السلة' : (p.has_colors ? 'اختر لوناً أولاً' : 'حدّد الكمية أولاً')) + '</button>' + (q ? '' : '<div class="cta-hint">' + (p.has_colors ? 'دوس على لون للتفعيل' : 'زوّد الكمية للتفعيل') + '</div>') + '</div>';
   }
   function setSel(k, n) { n = Math.max(0, Math.min(100000, parseInt(n, 10) || 0)); var cp = M.p.has_colors ? capOf(M.p, color(k)) : null; if (cp != null && n > cp) { n = cp; toast('الكمية المطلوبة أكبر من المتاح لهذا اللون'); } if (n) M.sel[k] = n; else delete M.sel[k]; var hc = color(k); if (n && M.p.has_colors && hc && hc.img) { M.hero = hc.id; var g = $('#gm'); if (g) g.style.backgroundImage = "url('" + hc.img + "')"; } mSel(); mColors(); }
 
@@ -362,7 +347,7 @@
     var ft = abroad() ? foreignTotal() : null;
     $('#sum').innerHTML = '<div class="tot"><span>الإجمالي</span><span>' + (ft != null ? esc((S.geo && S.geo.sym) || '') + locNum(ft) : egp(sub)) + '</span></div><div class="mut"><span>المبلغ لا يشمل الشحن. تتواصل معك شركة الشحن لتحديده.</span></div>';
   }
-  function tierName(g) { return g.q >= S.cfg.wholeMin ? 'سعر الجملة' : g.q >= S.cfg.halfMin ? 'سعر نصف الجملة' : 'سعر القطاعي'; }
+  
   window.BRrefresh = function () { if (M && $('#sw')) mColors(); };
   window.BRdata = function () { return { products: S.products || [], colors: S.colors || [] }; };
   window.BRadd = function (pid, cid, q) {
@@ -380,7 +365,7 @@
     gs.forEach(function (g) {
       var u = unitPrice(g.p, g.q), n = nudge(g);
       var ap = abroad() ? abroadPrice(g.p) : null;
-      h += '<div class="line"><div class="th2" style="' + bg(cartThumb(g)) + '"></div><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(g.p.name) + '</b><b>' + (ap ? esc(ap.sym) + locNum(ap.n * g.q) : egp(u * g.q)) + '</b></div><div class="mut">' + g.q + ' ' + esc(g.p.unit) + ' × ' + (ap ? esc(ap.sym) + locNum(ap.n) : egp(u) + ' (' + tierName(g) + ')') + '</div>';
+      h += '<div class="line"><div class="th2" style="' + bg(cartThumb(g)) + '"></div><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(g.p.name) + '</b><b>' + (ap ? esc(ap.sym) + locNum(ap.n * g.q) : egp(u * g.q)) + '</b></div><div class="mut">' + g.q + ' ' + esc(g.p.unit) + ' × ' + (ap ? esc(ap.sym) + locNum(ap.n) : egp(u)) + '</div>';
       g.lines.forEach(function (l) { var c = color(l.cid); h += '<div class="it"><span>' + (l.cid && c ? '<i class="dotc cdot" style="' + esc(cbg(c)) + '"></i> <b class="ccode">' + esc(cl(c)) + '</b>' : 'الكمية') + '</span><span class="lr">' + step('c', l.key, l.qty) + '<button type="button" class="rm" data-act="cdel" data-k="' + esc(l.key) + '" aria-label="حذف">✕</button></span></div>'; });
       h += (n ? '<div class="nudge">' + esc(n) + '</div>' : '') + '<button class="g sm" style="margin-top:8px" data-act="rmprod" data-id="' + g.p.id + '">إزالة المنتج</button></div></div>';
     });
@@ -984,7 +969,7 @@
   }
   document.addEventListener('change', function (e) { if (e.target && /^pvsel/.test(e.target.id)) pvSet(e.target.value); });
   function footer() {
-    var c = S.cfg; $('#foot').innerHTML = '<div class="ft"><div><img class="flogo" src="/img/logo.png" alt="Bright" width="70" height="79"><b style="color:#fff;font-size:17px">' + esc(c.shop) + '</b><p>مصنع مصري لخيوط القطن والبوليستر: كوتن بارليه، كروشيه، تطريز، مكرمية وخيوط حياكة. نبيع بالقطعة وبالجملة.</p></div><div><h4>تواصل معنا</h4>' + '<p>العنوان: المنطقة الصناعية الثالثة، السادس من أكتوبر، الجيزة، مصر</p>' + (c.whatsapp ? '<p>اتصال وواتساب: <bdi dir="ltr">0' + esc(String(c.whatsapp).slice(2)) + '</bdi></p><p class="fsoc"><a href="tel:+' + esc(c.whatsapp) + '">' + ic('phone') + '<span>اتصال</span></a><a target="_blank" rel="noopener" href="https://wa.me/' + esc(c.whatsapp) + '">' + ic('chat') + '<span>واتساب</span></a></p>' : '') + '<p class="fsoc"><a target="_blank" rel="noopener" href="' + IG + '">' + SI.ig + '<span>انستجرام</span></a><a target="_blank" rel="noopener" href="' + FB + '">' + SI.fb + '<span>فيسبوك</span></a></p><small>© ' + new Date().getFullYear() + ' ' + esc(c.shop) + '</small></div></div>';
+    var c = S.cfg; $('#foot').innerHTML = '<div class="ft"><div><img class="flogo" src="/img/logo.png" alt="Bright" width="70" height="79"><b style="color:#fff;font-size:17px">' + esc(c.shop) + '</b><p>مصنع مصري لخيوط القطن والبوليستر: كوتن بارليه، كروشيه، تطريز، مكرمية وخيوط حياكة. نبيع بالقطعة.</p></div><div><h4>تواصل معنا</h4>' + '<p>العنوان: المنطقة الصناعية الثالثة، السادس من أكتوبر، الجيزة، مصر</p>' + (c.whatsapp ? '<p>اتصال وواتساب: <bdi dir="ltr">0' + esc(String(c.whatsapp).slice(2)) + '</bdi></p><p class="fsoc"><a href="tel:+' + esc(c.whatsapp) + '">' + ic('phone') + '<span>اتصال</span></a><a target="_blank" rel="noopener" href="https://wa.me/' + esc(c.whatsapp) + '">' + ic('chat') + '<span>واتساب</span></a></p>' : '') + '<p class="fsoc"><a target="_blank" rel="noopener" href="' + IG + '">' + SI.ig + '<span>انستجرام</span></a><a target="_blank" rel="noopener" href="' + FB + '">' + SI.fb + '<span>فيسبوك</span></a></p><small>© ' + new Date().getFullYear() + ' ' + esc(c.shop) + '</small></div></div>';
   }
   app.innerHTML = '<div class="grid" aria-busy="true"><div class="loadwrap"><p class="loadmsg">جارٍ تحميل المتجر…</p></div>' + new Array(9).join('<div class="sk"></div>') + '</div>';
   var geoP = api('/geo').then(function (g) { S.geo = g || { eg: true }; if (g && g.pv) pvBar(g.pv); }).catch(function () { S.geo = { eg: true }; });

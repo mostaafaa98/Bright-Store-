@@ -136,7 +136,7 @@ function visitorGeo(req) {
   return geoOf(c, false);
 }
 const isEgVisitor = req => visitorGeo(req).eg;
-const tier = (p, q, s) => q >= +s.whole_min ? p.p_whole : q >= +s.half_min ? p.p_half : p.p_retail;
+const tier = (p, q, s) => p.p_retail; // سعر قطاعي واحد لكل الكميات (قرار مصطفى 2026-12-23)
 const egpAr = c => (c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ج.م';
 const egp = c => (c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' EGP';
 // كل تواريخ الصفوف بتتكتب صريحةً وقت الإنشاء، مش سايبة للـDEFAULT، لأن قاعدة البيانات بتتبني من جديد من سجل
@@ -1003,8 +1003,8 @@ function orgLd(base, lang) {
     name, alternateName: lang === 'en' ? 'برايت للخيوط' : 'Bright Yarns',
     url: base + '/', logo: base + '/img/icon-512.png', image: base + '/img/og.jpg',
     description: lang === 'en'
-      ? 'Egyptian factory for cotton and polyester yarn: pearl cotton, crochet, embroidery floss, macrame and sewing thread. Retail and wholesale.'
-      : 'مصنع مصري لخيوط القطن والبوليستر: كوتن بارليه، كروشيه، مالونيه، مكرمية وخيوط حياكة. بيع بالقطعة وبالجملة.',
+      ? 'Egyptian factory for cotton and polyester yarn: pearl cotton, crochet, embroidery floss, macrame and sewing thread. Retail.'
+      : 'مصنع مصري لخيوط القطن والبوليستر: كوتن بارليه، كروشيه، مالونيه، مكرمية وخيوط حياكة. بيع بالقطعة.',
     address: { '@type': 'PostalAddress', streetAddress: 'المنطقة الصناعية الثالثة', addressLocality: 'السادس من أكتوبر', addressRegion: 'الجيزة', addressCountry: 'EG' },
     contactPoint: { '@type': 'ContactPoint', telephone: '+' + (settings().whatsapp_number || ''), contactType: 'sales', areaServed: 'EG', availableLanguage: ['ar', 'en'] },
     sameAs: ['https://www.instagram.com/bright_for_threads__yarns', 'https://www.facebook.com/M.D.P.Egypt']
@@ -1040,10 +1040,10 @@ const breadcrumbLd = (base, p, lang) => ({
 const esc2 = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function seoHome(base, lang) {
   const ps = catalog('active=1 AND hidden=0');
-  const title = lang === 'en' ? 'Bright Yarns — Egyptian cotton yarn, retail and wholesale' : 'برايت للخيوط · Bright Yarns — خيوط قطن مصري بالقطعة والجملة';
+  const title = lang === 'en' ? 'Bright Yarns — Egyptian cotton yarn, retail' : 'برايت للخيوط · Bright Yarns — خيوط قطن مصري بالقطعة';
   const desc = lang === 'en'
-    ? 'Egyptian cotton and polyester yarn from our own factory: pearl cotton, crochet, embroidery floss, macrame and sewing thread. See every colour with a photo and order by the piece or wholesale.'
-    : 'خيوط قطن وبوليستر من مصنعنا: كوتن بارليه، كروشيه، مالونيه، مكرمية وخيوط حياكة. شوف كل لون بصورته واطلب بالقطعة أو بالجملة.';
+    ? 'Egyptian cotton and polyester yarn from our own factory: pearl cotton, crochet, embroidery floss, macrame and sewing thread. See every colour with a photo and order by the piece.'
+    : 'خيوط قطن وبوليستر من مصنعنا: كوتن بارليه، كروشيه، مالونيه، مكرمية وخيوط حياكة. شوف كل لون بصورته واطلب بالقطعة.';
   const list = { '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: ps.slice(0, 30).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: base + '/p/' + p.id, name: lang === 'en' ? (p.name_en || p.name) : p.name })) };
   return '<link rel="canonical" href="' + esc2(base + '/') + '">'
     + '<meta property="og:title" content="' + esc2(title) + '"><meta property="og:description" content="' + esc2(desc) + '">'
@@ -1059,8 +1059,8 @@ function ssrHome(base, lang, req) {
   };
   const h1 = lang === 'en' ? 'Bright Yarns — Egyptian cotton yarn' : 'برايت للخيوط · Bright Yarns';
   const intro = lang === 'en'
-    ? 'Cotton and polyester yarn from our own factory in 6th of October, Egypt. Every colour has its own photo; order by the piece or wholesale.'
-    : 'خيوط قطن وبوليستر من مصنعنا في السادس من أكتوبر. كل لون بصورته، والطلب بالقطعة أو بالجملة.';
+    ? 'Cotton and polyester yarn from our own factory in 6th of October, Egypt. Every colour has its own photo; order by the piece.'
+    : 'خيوط قطن وبوليستر من مصنعنا في السادس من أكتوبر. كل لون بصورته، والطلب بالقطعة.';
   return '<div class="panel" style="margin:12px 0"><h1 style="font-size:22px;margin:0 0 6px">' + esc2(h1) + '</h1>'
     + '<p class="mut" style="margin:0 0 10px">' + esc2(intro) + '</p><ul style="margin:0;padding-inline-start:18px">'
     + ps.map(p => '<li><a href="/p/' + p.id + '">' + esc2(lang === 'en' ? (p.name_en || p.name) : p.name) + '</a> — ' + esc2(price(p)) + '</li>').join('')
@@ -1081,8 +1081,8 @@ const sendIndex = (req, res) => {
   if (g.test && !g.pv) res.setHeader('Set-Cookie', 'bg_geo=' + g.country + '; Path=/; SameSite=Lax; Max-Age=3600');
   let html = withLang(INDEX.split('__BASE__').join(base).replace('<!--preload-->', preloadTag(homeHero())), lang);
   if (lang === 'en') {
-    const t = 'Bright Yarns — Egyptian cotton yarn, retail and wholesale';
-    const d = 'Egyptian cotton and polyester yarn from our own factory: pearl cotton, crochet, embroidery floss, macrame and sewing thread. See every colour with a photo and order by the piece or wholesale.';
+    const t = 'Bright Yarns — Egyptian cotton yarn, retail';
+    const d = 'Egyptian cotton and polyester yarn from our own factory: pearl cotton, crochet, embroidery floss, macrame and sewing thread. See every colour with a photo and order by the piece.';
     const enOg = '<meta name="description" content="' + esc2(d) + '">'
       + '<meta property="og:type" content="website"><meta property="og:site_name" content="Bright Yarns">'
       + '<meta property="og:title" content="' + esc2(t) + '"><meta property="og:description" content="' + esc2(d) + '">'
@@ -1181,7 +1181,7 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
   const pName = pLang === 'en' ? (p.name_en || p.name) : p.name;
   const spec2 = (pLang === 'en' ? [p.spec_weight, p.spec_length, p.spec_count].map(enText) : [p.spec_weight, p.spec_length, p.spec_count]).filter(Boolean).join(' · ');
   const pDesc = pLang === 'en'
-    ? ((p.name_en || p.name) + (spec2 ? ' — ' + spec2 : '') + '. Egyptian cotton and polyester yarn from Bright Yarns, sold by the piece or wholesale. Every colour is shown in a photo.')
+    ? ((p.name_en || p.name) + (spec2 ? ' — ' + spec2 : '') + '. Egyptian cotton and polyester yarn from Bright Yarns, sold by the piece. Every colour is shown in a photo.')
     : stripTags(p.description || (p.name + (spec2 ? ' — ' + spec2 : ''))).slice(0, 900);
   const pSeo = '<link rel="canonical" href="' + esc2(base + '/p/' + p.id) + '">'
     + (pLang === 'en' ? '<meta name="description" content="' + esc2(pDesc.slice(0, 300)) + '">' : '')
