@@ -1,0 +1,95 @@
+/* ===== UX/UI fixes 2026-12-23 (loaded last, presentation only) ===== */
+/* Contrast: secondary text to WCAG AA on both themes */
+:root{--mut:#5c4f3a;--ink2:#463a2a}
+:root[data-theme=dark]{--mut:#cdbfa6;--ink2:#e2d6bd}
+.mut{font-size:13.5px}
+.cb .cat,.cat{color:var(--brand-d);font-size:12px}
+:root[data-theme=dark] .cb .cat,:root[data-theme=dark] .cat{color:var(--brand)}
+.tile small,.pr span,.spec-c small,.tcard small,.tcard .q,.crumbs,.pp-en{color:var(--mut)}
+.spec-c small{font-size:11px}.spec-c b{font-size:12.5px;unicode-bidi:plaintext}
+footer small{color:#c9b995}
+/* Compact hero / value proposition */
+.hero2{display:flex;flex-direction:column;gap:8px;background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:22px 20px;margin:6px 0 4px}
+.hero2 h1{font-size:clamp(24px,5.4vw,38px);line-height:1.3;margin:0}
+.hero2 p{margin:0;color:var(--ink2);font-size:15.5px;line-height:1.8;max-width:62ch}
+.hero2 .hrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.hero2 .hrow a{min-height:46px}
+.hero2 .hnote{font-size:13px;color:var(--mut)}
+/* Header chrome: slimmer on phones */
+@media(max-width:600px){
+  .top-in{padding:6px 12px 8px;gap:6px}
+  .logo img{height:38px!important}.logo b{font-size:17px}
+  .ib{width:40px;height:40px}
+  .search input{height:44px;font-size:15px}
+  main{padding-top:10px}
+}
+/* Filter tiles: scroll affordance + readable active state */
+.tiles-wrap{position:relative}
+.tiles-wrap:after{content:"";position:absolute;top:0;bottom:6px;inset-inline-end:0;width:44px;pointer-events:none;background:linear-gradient(to left,transparent,var(--mist));z-index:2}
+html[dir=ltr] .tiles-wrap:after{background:linear-gradient(to right,transparent,var(--mist))}
+.tiles{scrollbar-width:thin;padding-inline-end:36px}
+.tile{min-height:50px}
+:root[data-theme=dark] .tile.on{background:var(--brand);border-color:var(--brand);color:#17130d}
+:root[data-theme=dark] .tile.on *{color:#17130d}
+/* Empty state */
+.empty{grid-column:1/-1;text-align:center;padding:34px 18px}
+.empty h3{font-size:19px;margin-bottom:6px}
+.empty p{color:var(--ink2);margin:0 auto 16px;max-width:44ch;line-height:1.8}
+.empty button{min-height:48px;padding-inline:26px}
+/* Color picker clarity */
+.cq-hint{font-size:13.5px;color:var(--ink2);line-height:1.8;margin:0 0 10px;background:var(--brand-bg);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.cq-hint b{color:var(--ink)}
+.sw .s .zb,.sw .s .pb{width:30px;height:30px;font-size:13px}
+.sw .s i .pb svg{width:15px;height:15px}
+.sw .s .cd{font-size:13.5px;direction:ltr}
+.sw .s .cn{font-size:12px;color:var(--mut)}
+.sw .s i.ph{color:var(--ink2)}
+.phcode{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:15px;direction:ltr;color:#6e5f45;pointer-events:none}
+:root[data-theme=dark] .sw .s i.ph{background:#2b2116!important;border:1.5px dashed #97835f!important}
+:root[data-theme=dark] .phcode{color:#ecdfc2}
+:root[data-theme=dark] .s i.ph,:root[data-theme=dark] .cimg.ph{background:#2b2116!important;border-color:#97835f;color:#ecdfc2}
+/* Disabled CTA: clearly disabled, still readable */
+button:disabled,.btn:disabled{opacity:1;background:#e9dfca!important;color:#57492f!important;border:1.5px dashed #b3a077!important;box-shadow:none!important;cursor:not-allowed}
+:root[data-theme=dark] button:disabled,:root[data-theme=dark] .btn:disabled{background:#342a1c!important;color:#e0cfa5!important;border-color:#8a7550!important}
+.cta-hint{font-size:12.5px;color:var(--mut);text-align:center;margin-top:7px}
+/* Floating buttons: labeled, smaller, clear of buy bar/footer */
+.wa{width:50px!important;height:50px!important;bottom:calc(132px + env(safe-area-inset-bottom,0px))!important}
+.ai-fab{width:auto!important;height:50px!important;border-radius:999px!important;padding:0 16px 0 12px!important;gap:7px;font:inherit;font-weight:700;font-size:14px;bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+.ai-fab svg{flex:none}
+@media(min-width:700px){.ai-fab{bottom:24px}.wa{bottom:86px!important}}
+.pl-pill{bottom:calc(196px + env(safe-area-inset-bottom,0px));height:46px;font-weight:700}
+footer{padding-bottom:110px}
+/* Dark mode: image areas, logo, badges, camera/theme buttons */
+:root[data-theme=dark] .card>.img,:root[data-theme=dark] .pp-media .img,:root[data-theme=dark] .sheet .img.zoomable{background-color:#2a2116;border-color:#453723}
+:root[data-theme=dark] .card>.img img,:root[data-theme=dark] .pp-media .img{filter:brightness(.94)}
+:root[data-theme=dark] .logo img{background:#f3ecdc;border-radius:10px;padding:3px 5px}
+:root[data-theme=dark] .flogo{background:#f3ecdc}
+:root[data-theme=dark] .bd{background:rgba(32,25,17,.94);color:#f2e2ba;border-color:#6b5836}
+.bd{font-size:12.5px;padding:4px 11px}
+.cm-btn{background:var(--brand-bg)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
+:root[data-theme=dark] .cm-btn{background:#3a2d1b!important;color:#f6e8c4!important;border-color:#7a6540!important}
+.ib{color:var(--ink)}
+:root[data-theme=dark] .ib{background:#241b12;border-color:#5c4a2e;color:#f6e8c4}
+/* Bottom nav active state, esp. dark */
+#nav .nl.on,#nav .cartbtn.on{background:var(--brand-bg);border-radius:14px}
+#nav .nl.on span,#nav .cartbtn.on{color:var(--ink);font-weight:800}
+:root[data-theme=dark] #nav .nl.on,:root[data-theme=dark] #nav .cartbtn.on{background:#3d2f1a;box-shadow:inset 0 0 0 1.5px #a98d55}
+:root[data-theme=dark] #nav .nl,:root[data-theme=dark] #nav .cartbtn{color:#cdbfa6}
+:root[data-theme=dark] #nav .on .ic{color:#f0d49a}
+/* Product page: details reachable before colors */
+.pp-details{border:1px solid var(--line);border-radius:16px;background:var(--paper);padding:4px 16px}
+.pp-details summary{cursor:pointer;font-weight:700;font-size:15.5px;padding:13px 0;min-height:48px;display:flex;align-items:center}
+.pp-details .dl{margin:4px 0 12px}
+.pp-details .spec{margin:4px 0 14px}
+/* Loading skeleton with label */
+.loadwrap{grid-column:1/-1}
+.loadmsg{text-align:center;color:var(--ink2);font-weight:600;padding:8px 0 16px}
+.sk{height:300px;border:1px solid var(--line)}
+:root[data-theme=dark] .sk{background:linear-gradient(90deg,#211910 25%,#2e2417 50%,#211910 75%);background-size:200% 100%}
+/* Bidi / numerals */
+.pr b,.pp-price b,.tot span,.tcard b{unicode-bidi:plaintext}
+bdi{unicode-bidi:isolate}
+/* Touch targets */
+.step button{min-width:38px;min-height:38px}
+.line .rm{width:38px;height:38px}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
