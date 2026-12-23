@@ -61,6 +61,10 @@ function langFor(req) {
   const ck = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('bg_lang='));
   const manual = ck ? ck.slice(8).trim() : '';
   if (manual === 'ar' || manual === 'en') return manual;
+  // Arabic-first for search engines and Arabic browsers, wherever they connect from;
+  // a known non-Arab visitor still gets English, and the language switch overrides either way.
+  if (CRAWLER_UA.test(String(req.headers['user-agent'] || ''))) return 'ar';
+  if (/^ar\b/i.test(String(req.headers['accept-language'] || ''))) return 'ar';
   return AR_COUNTRIES.has(visitorGeo(req).country) ? 'ar' : 'en';
 }
 const withLang = (html, lang) => lang === 'en' ? html.replace('<html lang="ar" dir="rtl">', '<html lang="en" dir="ltr">') : html;
@@ -262,8 +266,22 @@ app.post('/api/assistant', chatLimiter, wrap(async (req, res) => {
 }));
 app.get('/robots.txt', (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
-  res.type('text/plain').send(['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /admin',
+  res.type('text/plain').send(['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /admin', '',
+    '# AI search crawlers are welcome on the public catalog',
+    'User-agent: GPTBot', 'User-agent: OAI-SearchBot', 'User-agent: ChatGPT-User',
+    'User-agent: ClaudeBot', 'User-agent: PerplexityBot', 'User-agent: Google-Extended',
+    'Allow: /', 'Disallow: /api/', 'Disallow: /admin',
     '', 'Sitemap: ' + base + '/sitemap.xml', ''].join('\n'));
+});
+app.get('/llms.txt', (req, res) => {
+  const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
+  const ps = db.prepare('SELECT id,name,name_en,p_retail,unit FROM products WHERE active=1 AND hidden=0 ORDER BY sort,id').all();
+  const lines = ['# برايت للخيوط · Bright Yarns', '',
+    '> Egyptian factory for cotton and polyester yarn (pearl cotton, crochet, embroidery floss, macrame, sewing thread), 3rd Industrial Zone, 6th of October, Giza, Egypt. Retail store, prices in EGP per piece; shipping inside Egypt calculated by governorate before order confirmation.',
+    '', '## Products', ''];
+  ps.forEach(p => lines.push('- [' + p.name + (p.name_en ? ' / ' + p.name_en : '') + '](' + base + productPath(p) + '): ' + (p.p_retail / 100).toFixed(2) + ' EGP / ' + (p.unit || 'unit')));
+  lines.push('', '## Links', '', '- [Export catalog with colour codes](' + CATALOG_URL + ')', '- [Sitemap](' + base + '/sitemap.xml)', '');
+  res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send(lines.join('\n'));
 });
 app.get('/sitemap.xml', (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
@@ -445,7 +463,7 @@ app.post('/api/admin/products', auth, can('products'), wrap((req, res) => {
 app.put('/api/admin/products/:id', auth, can('products'), wrap((req, res) => {
   const p = pBody(req.body), id = Number(req.params.id), o = db.prepare('SELECT * FROM products WHERE id=?').get(id);
   if (!p || !o) return fail(res, 400, 'بيانات المنتج غير صحيحة');
-  db.prepare(`UPDATE products SET ${Q.split(',').map(k => k + '=@' + k)} WHERE id=@id`).run({ ...p, id });
+  db.prepare(`UPDATE products SET ${Q.split(',').map(k => k + '=@' + k)},updated_at=@upd WHERE id=@id`).run({ ...p, id, upd: nowS() });
   const d = diff(o, p); if (d.length) audit(req.user.name, 'price', o, d.join(' | '));
   if (o.stock !== p.stock) audit(req.user.name, 'stock', o, `${o.stock == null ? '∞' : o.stock} → ${p.stock == null ? '∞' : p.stock} (تعديل يدوي)`);
   res.json({ ok: true });
@@ -462,7 +480,7 @@ app.put('/api/admin/products/:id/colors', auth, can('products'), wrap((req, res)
 app.patch('/api/admin/products/:id/prices', auth, can('products'), wrap((req, res) => {
   const [a, b, c] = ['p_retail', 'p_half', 'p_whole'].map(k => money(req.body[k])), id = Number(req.params.id), o = db.prepare('SELECT * FROM products WHERE id=?').get(id);
   if (!o || !(a > 0 && b > 0 && c > 0)) return fail(res, 400, 'أسعار غير صحيحة');
-  db.prepare('UPDATE products SET p_retail=?,p_half=?,p_whole=? WHERE id=?').run(a, b, c, id);
+  db.prepare('UPDATE products SET p_retail=?,p_half=?,p_whole=?,updated_at=? WHERE id=?').run(a, b, c, nowS(), id);
   const d = diff(o, { p_retail: a, p_half: b, p_whole: c }); if (d.length) audit(req.user.name, 'price', o, d.join(' | '));
   res.json({ ok: true });
 }));
@@ -996,6 +1014,10 @@ const enText = t => {
 };
 const stripTags = t => String(t || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const jsonld = o => '<script type="application/ld+json">' + JSON.stringify(o).replace(/</g, '\\u003c') + '</script>';
+const CATALOG_URL = 'https://bright-catalog-dusky.vercel.app';
+const slugify = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
+const productSlug = p => { const x = slugify(p.name_en || enText(p.name)); return (x ? x + '-' : 'product-') + p.id; };
+const productPath = p => '/p/' + productSlug(p);
 function orgLd(base, lang) {
   const name = lang === 'en' ? 'Bright Yarns' : 'برايت للخيوط';
   return {
@@ -1007,7 +1029,7 @@ function orgLd(base, lang) {
       : 'مصنع مصري لخيوط القطن والبوليستر: كوتن بارليه، كروشيه، مالونيه، مكرمية وخيوط حياكة. بيع بالقطعة.',
     address: { '@type': 'PostalAddress', streetAddress: 'المنطقة الصناعية الثالثة', addressLocality: 'السادس من أكتوبر', addressRegion: 'الجيزة', addressCountry: 'EG' },
     contactPoint: { '@type': 'ContactPoint', telephone: '+' + (settings().whatsapp_number || ''), contactType: 'sales', areaServed: 'EG', availableLanguage: ['ar', 'en'] },
-    sameAs: ['https://www.instagram.com/bright_for_threads__yarns', 'https://www.facebook.com/M.D.P.Egypt']
+    sameAs: ['https://www.instagram.com/bright_for_threads__yarns', 'https://www.facebook.com/M.D.P.Egypt', CATALOG_URL]
   };
 }
 function productLd(base, p, lang, imgs, descOverride) {
@@ -1020,7 +1042,7 @@ function productLd(base, p, lang, imgs, descOverride) {
     category: p.category || undefined,
     brand: { '@type': 'Brand', name: 'Bright Yarns' },
     offers: {
-      '@type': 'Offer', url: base + '/p/' + p.id,
+      '@type': 'Offer', url: base + productPath(p),
       priceCurrency: 'EGP', price: (p.p_retail / 100).toFixed(2),
       availability: 'https://schema.org/InStock', itemCondition: 'https://schema.org/NewCondition',
       seller: { '@type': 'Organization', name: 'Bright Yarns' }
@@ -1034,7 +1056,7 @@ const breadcrumbLd = (base, p, lang) => ({
   itemListElement: [
     { '@type': 'ListItem', position: 1, name: lang === 'en' ? 'Home' : 'الرئيسية', item: base + '/' },
     { '@type': 'ListItem', position: 2, name: p.category || (lang === 'en' ? 'Products' : 'المنتجات'), item: base + '/#/' },
-    { '@type': 'ListItem', position: 3, name: lang === 'en' ? (p.name_en || p.name) : p.name, item: base + '/p/' + p.id }
+    { '@type': 'ListItem', position: 3, name: lang === 'en' ? (p.name_en || p.name) : p.name, item: base + productPath(p) }
   ]
 });
 const esc2 = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1044,9 +1066,8 @@ function seoHome(base, lang) {
   const desc = lang === 'en'
     ? 'Egyptian cotton and polyester yarn from our own factory: pearl cotton, crochet, embroidery floss, macrame and sewing thread. See every colour with a photo and order by the piece.'
     : 'خيوط قطن وبوليستر من مصنعنا: كوتن بارليه، كروشيه، مالونيه، مكرمية وخيوط حياكة. شوف كل لون بصورته واطلب بالقطعة.';
-  const list = { '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: ps.slice(0, 30).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: base + '/p/' + p.id, name: lang === 'en' ? (p.name_en || p.name) : p.name })) };
+  const list = { '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: ps.slice(0, 30).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: base + productPath(p), name: lang === 'en' ? (p.name_en || p.name) : p.name })) };
   return '<link rel="canonical" href="' + esc2(base + '/') + '">'
-    + '<meta property="og:title" content="' + esc2(title) + '"><meta property="og:description" content="' + esc2(desc) + '">'
     + jsonld(orgLd(base, lang)) + jsonld(list);
 }
 function ssrHome(base, lang, req) {
@@ -1063,13 +1084,14 @@ function ssrHome(base, lang, req) {
     : 'خيوط قطن وبوليستر من مصنعنا في السادس من أكتوبر. كل لون بصورته، والطلب بالقطعة.';
   return '<div class="panel" style="margin:12px 0"><h1 style="font-size:22px;margin:0 0 6px">' + esc2(h1) + '</h1>'
     + '<p class="mut" style="margin:0 0 10px">' + esc2(intro) + '</p><ul style="margin:0;padding-inline-start:18px">'
-    + ps.map(p => '<li><a href="/p/' + p.id + '">' + esc2(lang === 'en' ? (p.name_en || p.name) : p.name) + '</a> — ' + esc2(price(p)) + '</li>').join('')
-    + '</ul></div>';
+    + ps.map(p => '<li><a href="' + productPath(p) + '">' + esc2(lang === 'en' ? (p.name_en || p.name) : p.name) + '</a> — ' + esc2(price(p)) + '</li>').join('')
+    + '</ul><p style="margin:10px 0 0"><a href="' + CATALOG_URL + '">' + (lang === 'en' ? 'Bright export catalog — all products and colour codes' : 'كتالوج برايت للتصدير — كل المنتجات وأكواد الألوان') + '</a></p></div>';
 }
 function sitemapXml(base) {
-  const ps = db.prepare('SELECT id FROM products WHERE active=1 AND hidden=0 ORDER BY sort,id').all();
-  const urls = [{ loc: base + '/', pri: '1.0', freq: 'daily', lm: null }]
-    .concat(ps.map(p => ({ loc: base + '/p/' + p.id, pri: '0.8', freq: 'weekly', lm: null })));
+  const ps = db.prepare('SELECT id,name,name_en,updated_at FROM products WHERE active=1 AND hidden=0 ORDER BY sort,id').all();
+  const lm = ps.map(p => p.updated_at).filter(Boolean).sort().pop() || null;
+  const urls = [{ loc: base + '/', pri: '1.0', freq: 'daily', lm }]
+    .concat(ps.map(p => ({ loc: base + productPath(p), pri: '0.8', freq: 'weekly', lm: p.updated_at || null })));
   const body = urls.map(u => '<url><loc>' + esc2(u.loc) + '</loc>'
     + (u.lm ? '<lastmod>' + esc2(String(u.lm).slice(0, 10)) + '</lastmod>' : '')
     + '<changefreq>' + u.freq + '</changefreq><priority>' + u.pri + '</priority></url>').join('');
@@ -1133,9 +1155,11 @@ function homeHero() {
 // Real URLs for products so WhatsApp and other crawlers see that product's own photo and name.
 app.get(['/p/:id', '/product/:id'], (req, res) => {
   const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
-  const id = Number(req.params.id);
+  const m = String(req.params.id).match(/(\d+)$/);
+  const id = m ? Number(m[1]) : NaN;
   const p = Number.isInteger(id) && id > 0 ? db.prepare('SELECT * FROM products WHERE id=? AND active=1 AND hidden=0').get(id) : null;
-  if (!p) return res.redirect(302, '/');
+  if (!p) return res.status(404).type('html').send('<!DOCTYPE html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>غير موجود · برايت للخيوط</title><p>المنتج غير موجود. <a href="/">الرئيسية</a></p>');
+  if (req.path !== productPath(p)) return res.redirect(301, productPath(p));
   let img = '';
   const pi = db.prepare('SELECT id FROM product_images WHERE product_id=? ORDER BY sort,id LIMIT 1').get(p.id);
   if (pi) img = '/api/img/' + pi.id;
@@ -1153,14 +1177,15 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
     if (fs.existsSync(path.join(__dirname, 'public', cand))) ogImg = cand;
   }
   const spec = [p.spec_weight, p.spec_length, p.spec_count].filter(Boolean).join(' · ');
-  const desc = p.name + (spec ? ' — ' + spec : '');
+  const priceAr = (p.p_retail / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ج.م';
+  const desc = p.name + (spec ? ' — ' + spec : '') + ' — ' + priceAr + ' / ' + (p.unit || 'وحدة') + '. اطلب بالقطعة من برايت للخيوط.';
   const og = [
     '<meta name="description" content="' + escAttr(desc) + '">',
     '<meta property="og:type" content="product">',
     '<meta property="og:site_name" content="برايت للخيوط · Bright Yarns">',
-    '<meta property="og:title" content="برايت للخيوط · Bright Yarns">',
+    '<meta property="og:title" content="' + escAttr(p.name + ' — ' + priceAr + ' · برايت للخيوط') + '">',
     '<meta property="og:description" content="' + escAttr(desc) + '">',
-    '<meta property="og:url" content="' + escAttr(base + '/p/' + p.id) + '">',
+    '<meta property="og:url" content="' + escAttr(base + productPath(p)) + '">',
     '<meta property="og:image" content="' + escAttr(base + ogImg) + '">',
     '<meta property="og:image:width" content="1200">',
     '<meta property="og:image:height" content="630">',
@@ -1181,9 +1206,9 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
   const pName = pLang === 'en' ? (p.name_en || p.name) : p.name;
   const spec2 = (pLang === 'en' ? [p.spec_weight, p.spec_length, p.spec_count].map(enText) : [p.spec_weight, p.spec_length, p.spec_count]).filter(Boolean).join(' · ');
   const pDesc = pLang === 'en'
-    ? ((p.name_en || p.name) + (spec2 ? ' — ' + spec2 : '') + '. Egyptian cotton and polyester yarn from Bright Yarns, sold by the piece. Every colour is shown in a photo.')
+    ? ((p.name_en || p.name) + (spec2 ? ' — ' + spec2 : '') + ' — EGP ' + (p.p_retail / 100).toFixed(2) + '. Egyptian cotton and polyester yarn from Bright Yarns, sold by the piece. Every colour is shown in a photo.')
     : stripTags(p.description || (p.name + (spec2 ? ' — ' + spec2 : ''))).slice(0, 900);
-  const pSeo = '<link rel="canonical" href="' + esc2(base + '/p/' + p.id) + '">'
+  const pSeo = '<link rel="canonical" href="' + esc2(base + productPath(p)) + '">'
     + (pLang === 'en' ? '<meta name="description" content="' + esc2(pDesc.slice(0, 300)) + '">' : '')
     + jsonld(orgLd(base, pLang)) + jsonld(productLd(base, p, pLang, imgs, pDesc)) + jsonld(breadcrumbLd(base, p, pLang));
   if (pLang === 'en') html = html.replace('<meta name="description" content="' + escAttr(desc) + '">', '');
@@ -1199,7 +1224,7 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
     + '<p style="margin:0 0 8px"><b>' + esc2(shownPrice) + '</b> / ' + esc2(pLang === 'en' ? enText(p.unit || '') : (p.unit || '')) + '</p>'
     + (spec2 ? '<p class="mut" style="margin:0 0 8px">' + esc2(spec2) + '</p>' : '')
     + '<p class="mut" style="margin:0 0 8px">' + esc2(pDesc.slice(0, 500)) + '</p>'
-    + '<p><a href="/p/' + p.id + '">' + (pLang === 'en' ? 'Open the product page' : 'افتح صفحة المنتج') + '</a></p></div>';
+    + '<p><a href="' + productPath(p) + '">' + (pLang === 'en' ? 'Open the product page' : 'افتح صفحة المنتج') + '</a></p></div>';
   html = html.replace('<!--ssr-->', ssr);
   const pageLang = langFor(req);
   const ttl = pageLang === 'en' ? ((p.name_en || p.name) + ' · Bright Yarns') : (p.name + ' — برايت للخيوط · Bright Yarns');
@@ -1208,7 +1233,7 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
   if (g2.test && !g2.pv) res.setHeader('Set-Cookie', 'bg_geo=' + g2.country + '; Path=/; SameSite=Lax; Max-Age=3600');
   res.set('Cache-Control', 'no-cache').type('html').send(withLang(html, langFor(req)));
 });
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, setHeaders: (res, p) => { if (/\.(jpg|png|webp|woff2|ico)$/i.test(p)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); else res.setHeader('Cache-Control', 'no-cache'); } }));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, setHeaders: (res, p) => { if (/\.(jpg|png|webp|woff2|ico)$/i.test(p)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); else if (/\.(css|js)$/i.test(p)) res.setHeader('Cache-Control', 'public, max-age=86400'); else res.setHeader('Cache-Control', 'no-cache'); } }));
 app.use('/api', (req, res) => fail(res, 404, 'غير موجود'));
 app.use((err, req, res, next) => { console.error(err); fail(res, 500, 'خطأ في الخادم'); });
 db.ready.then(() => app.listen(process.env.PORT || 3000, () => { console.log('Bright Store on :' + (process.env.PORT || 3000)); if (process.env.TG_POLL !== 'false') tgPoll(); }));

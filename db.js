@@ -52,6 +52,7 @@ const hasCol = (t, c) => db.prepare(`PRAGMA table_info(${t})`).all().some(x => x
 const addCol = (t, c, d) => { if (!hasCol(t, c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`); };
 ['spec_weight', 'spec_count', 'spec_length', 'spec_material', 'spec_size', 'spec_usage'].forEach(c => addCol('products', c, "TEXT NOT NULL DEFAULT ''"));
 addCol('products', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
+addCol('products', 'updated_at', "TEXT NOT NULL DEFAULT ''");
 addCol('orders', 'governorate', "TEXT NOT NULL DEFAULT ''");
 addCol('orders', 'area', "TEXT NOT NULL DEFAULT ''");
 addCol('orders', 'shipping_cents', 'INTEGER NOT NULL DEFAULT 0');

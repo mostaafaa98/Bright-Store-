@@ -229,8 +229,9 @@
   document.addEventListener('mouseleave', cycStop);
   document.addEventListener('touchstart', function (e) { var c = e.target.closest && e.target.closest('.card'); if (c) cycStart(c); }, { passive: true });
   ['touchend', 'touchcancel', 'scroll'].forEach(function (ev) { document.addEventListener(ev, function () { setTimeout(cycStop, ev === 'touchend' ? 1200 : 0); }, { passive: true }); });
+  function slugPath(p) { var x = String(p.name_en || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, ''); return '/p/' + (x ? x + '-' : 'product-') + p.id; }
   function openProduct(id) {
-    if (/^\/(?:p|product)\/\d+\/?$/.test(location.pathname)) { history.pushState({}, '', '/p/' + id); M.p = null; route(); return; } if (prod(id)) location.hash = '#/p/' + id; }
+    if (/^\/(?:p|product)\/[a-z0-9-]+\/?$/i.test(location.pathname)) { var pp = prod(id); history.pushState({}, '', pp ? slugPath(pp) : '/p/' + id); M.p = null; route(); return; } if (prod(id)) location.hash = '#/p/' + id; }
   function productPage(id) {
     var p = prod(id); if (!p) { location.hash = '#/'; return; }
     M = { p: p, sel: {}, q: '' };
@@ -283,7 +284,7 @@
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('تم نسخ لينك المنتج'); }, function () { toast(url); });
     closeShare();
   }
-  function shareUrl(p) { return location.origin + '/p/' + p.id; }
+  function shareUrl(p) { return location.origin + slugPath(p); }
   function pxRel(p) {
     var rel = S.products.filter(function (x) { return x.id !== p.id && x.category === p.category; });
     if (rel.length < 3) S.products.forEach(function (x) { if (rel.length >= 3 || x.id === p.id || rel.indexOf(x) > -1) return; if ((x.color_ids || []).some(function (c) { return (p.color_ids || []).indexOf(c) > -1; })) rel.push(x); });
@@ -710,7 +711,7 @@
   var SCR = {};
   function route() {
     var r = location.hash.replace('#/', '').split('?')[0], pdeep = /^p\/(\d+)$/.exec(r);
-    if (!location.hash.replace('#', '')) { var pm = /^\/(?:p|product)\/(\d+)\/?$/.exec(location.pathname); if (pm) pdeep = pm; }
+    if (!location.hash.replace('#', '')) { var pm = /^\/(?:p|product)\/(?:[a-z0-9-]*-)?(\d+)\/?$/i.exec(location.pathname); if (pm) pdeep = pm; }
     $('#modal').hidden = true; document.documentElement.classList.remove('lock'); closing = 0; app.className = r === 'admin' ? 'wide' : ''; document.documentElement.classList.toggle('adm-on', r === 'admin'); document.documentElement.classList.toggle('cart-on', r === 'cart');
     if (pdeep) { productPage(Number(pdeep[1])); }
     else {
