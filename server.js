@@ -1218,13 +1218,20 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
   const shownPrice = g3.eg
     ? ((p.p_retail / 100).toFixed(2) + ' ' + (pLang === 'en' ? 'EGP' : 'ج.م'))
     : (function () { const l = localPrice(p.p_retail, rates3, g3.cur); return l ? l.amount + ' ' + g3.cur : ((p.p_retail / 100).toFixed(2) + ' EGP'); })();
+  const related = catalog('active=1 AND hidden=0').filter(r => r.id !== p.id)
+    .sort((a, b) => (b.category === p.category) - (a.category === p.category)).slice(0, 4);
+  const relHtml = related.length
+    ? '<h2 style="font-size:16px;margin:14px 0 6px">' + (pLang === 'en' ? 'Related products' : 'منتجات مرتبطة') + '</h2><ul style="margin:0;padding-inline-start:18px">'
+      + related.map(r => '<li><a href="' + productPath(r) + '">' + esc2(pLang === 'en' ? (r.name_en || r.name) : r.name) + '</a> — ' + esc2((r.p_retail / 100).toFixed(2) + ' ' + (pLang === 'en' ? 'EGP' : 'ج.م')) + '</li>').join('') + '</ul>'
+    : '';
   const ssr = '<div class="panel" style="margin:12px 0">'
     + '<nav aria-label="breadcrumb" style="font-size:13px"><a href="/">' + (pLang === 'en' ? 'Home' : 'الرئيسية') + '</a> / ' + esc2(pLang === 'en' ? enText(p.category || '') : (p.category || '')) + '</nav>'
     + '<h1 style="font-size:22px;margin:8px 0 4px">' + esc2(pName) + '</h1>'
+    + '<img src="' + escAttr(img) + '" alt="' + escAttr(pName) + '" loading="eager" style="max-width:320px;width:100%;height:auto;border-radius:12px;margin:0 0 10px">'
     + '<p style="margin:0 0 8px"><b>' + esc2(shownPrice) + '</b> / ' + esc2(pLang === 'en' ? enText(p.unit || '') : (p.unit || '')) + '</p>'
     + (spec2 ? '<p class="mut" style="margin:0 0 8px">' + esc2(spec2) + '</p>' : '')
     + '<p class="mut" style="margin:0 0 8px">' + esc2(pDesc.slice(0, 500)) + '</p>'
-    + '<p><a href="' + productPath(p) + '">' + (pLang === 'en' ? 'Open the product page' : 'افتح صفحة المنتج') + '</a></p></div>';
+    + '<p><a href="' + productPath(p) + '">' + (pLang === 'en' ? 'Open the product page' : 'افتح صفحة المنتج') + '</a></p>' + relHtml + '</div>';
   html = html.replace('<!--ssr-->', ssr);
   const pageLang = langFor(req);
   const ttl = pageLang === 'en' ? ((p.name_en || p.name) + ' · Bright Yarns') : (p.name + ' — برايت للخيوط · Bright Yarns');
