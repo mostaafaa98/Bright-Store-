@@ -91,3 +91,6 @@ bdi{unicode-bidi:isolate}
 .step button{min-width:38px;min-height:38px}
 .line .rm{width:38px;height:38px}
 :focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+
+a.card{text-decoration:none;color:inherit}
+.ct a.g.sm{display:inline-block;text-decoration:none;text-align:center}
