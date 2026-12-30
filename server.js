@@ -278,8 +278,18 @@ app.post('/api/assistant', chatLimiter, wrap(async (req, res) => {
   if (!m.length || m[m.length - 1].role !== 'user' || !m[m.length - 1].content.trim()) return fail(res, 400, 'اكتب سؤالك');
   res.json(await assistantReply(m));
 }));
+// The store is reached through the Vercel proxy, so the public base URL has to come from
+// the forwarded host/proto; the Host header the app sees is the Render origin.
+function siteBase(req) {
+  const pick = h => String(h || '').split(',')[0].trim().toLowerCase();
+  let host = pick(req.headers['x-forwarded-host']) || pick(req.headers.host) || 'bright-store.onrender.com';
+  if (!/^[a-z0-9.-]+(:\d+)?$/.test(host)) host = 'bright-store.onrender.com';
+  let proto = pick(req.headers['x-forwarded-proto']) || String(req.protocol || '').toLowerCase();
+  if (proto !== 'http' && proto !== 'https') proto = 'https';
+  return proto + '://' + host;
+}
 app.get('/robots.txt', (req, res) => {
-  const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
+  const base = siteBase(req);
   res.type('text/plain').send(['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /admin', '',
     '# AI search crawlers are welcome on the public catalog',
     'User-agent: GPTBot', 'User-agent: OAI-SearchBot', 'User-agent: ChatGPT-User',
@@ -288,7 +298,7 @@ app.get('/robots.txt', (req, res) => {
     '', 'Sitemap: ' + base + '/sitemap.xml', ''].join('\n'));
 });
 app.get('/llms.txt', (req, res) => {
-  const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
+  const base = siteBase(req);
   const ps = db.prepare('SELECT id,name,name_en,p_retail,unit FROM products WHERE active=1 AND hidden=0 ORDER BY sort,id').all();
   const lines = ['# برايت للخيوط · Bright Yarns', '',
     '> Egyptian factory for cotton and polyester yarn (pearl cotton, crochet, embroidery floss, macrame, sewing thread), 3rd Industrial Zone, 6th of October, Giza, Egypt. Retail store, prices in EGP per piece; shipping inside Egypt calculated by governorate before order confirmation.',
@@ -298,7 +308,7 @@ app.get('/llms.txt', (req, res) => {
   res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send(lines.join('\n'));
 });
 app.get('/sitemap.xml', (req, res) => {
-  const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
+  const base = siteBase(req);
   res.type('application/xml').set('Cache-Control', 'public, max-age=300').send(sitemapXml(base));
 });
 app.get('/api/geo', wrap(async (req, res) => {
@@ -1112,19 +1122,17 @@ function sitemapXml(base) {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + body + '</urlset>';
 }
 const sendIndex = (req, res) => {
-  const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
+  const base = siteBase(req);
   const g = visitorGeo(req), lang = langFor(req);
   if (g.test && !g.pv) res.setHeader('Set-Cookie', 'bg_geo=' + g.country + '; Path=/; SameSite=Lax; Max-Age=3600');
   let html = withLang(INDEX.split('__BASE__').join(base).replace('<!--preload-->', preloadTag(homeHero())), lang);
   if (lang === 'en') {
     const t = 'Bright Yarns — Egyptian cotton yarn, retail';
-    const d = 'Egyptian cotton and polyester yarn from our own factory: pearl cotton, crochet, embroidery floss, macrame and sewing thread. See every colour with a photo and order by the piece.';
-    const enOg = '<meta name="description" content="' + esc2(d) + '">'
-      + '<meta property="og:type" content="website"><meta property="og:site_name" content="Bright Yarns">'
-      + '<meta property="og:title" content="' + esc2(t) + '"><meta property="og:description" content="' + esc2(d) + '">'
-      + '<meta property="og:url" content="' + esc2(base + '/') + '"><meta property="og:image" content="' + esc2(base + '/img/og.jpg') + '">'
-      + '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:locale" content="en_US">'
-      + '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' + esc2(base + '/img/og.jpg') + '">';
+    const enOg = '<meta property="og:type" content="website"><meta property="og:site_name" content="Bright Yarns">'
+      + '<meta property="og:title" content="' + esc2(t) + '">'
+      + '<meta property="og:url" content="' + esc2(base + '/') + '"><meta property="og:image" content="' + esc2(base + '/img/og-home.jpg') + '">'
+      + '<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Bright Yarns"><meta property="og:locale" content="en_US">'
+      + '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' + esc2(base + '/img/og-home.jpg') + '">';
     html = html.replace(/<!--og-->[\s\S]*?<!--\/og-->/, enOg);
     html = html.replace(/<title>[^<]*<\/title>/, '<title>' + esc2(t) + '</title>');
   }
@@ -1168,7 +1176,7 @@ function homeHero() {
 }
 // Real URLs for products so WhatsApp and other crawlers see that product's own photo and name.
 app.get(['/p/:id', '/product/:id'], (req, res) => {
-  const base = (req.protocol + '://' + req.get('host')).replace(/[<>"']/g, '');
+  const base = siteBase(req);
   const m = String(req.params.id).match(/(\d+)$/);
   const id = m ? Number(m[1]) : NaN;
   const p = Number.isInteger(id) && id > 0 ? db.prepare('SELECT * FROM products WHERE id=? AND active=1 AND hidden=0').get(id) : null;
@@ -1197,13 +1205,12 @@ app.get(['/p/:id', '/product/:id'], (req, res) => {
     '<meta name="description" content="' + escAttr(desc) + '">',
     '<meta property="og:type" content="product">',
     '<meta property="og:site_name" content="برايت للخيوط · Bright Yarns">',
-    '<meta property="og:title" content="' + escAttr(p.name + ' — ' + priceAr + ' · برايت للخيوط') + '">',
+    '<meta property="og:title" content="' + escAttr(langFor(req) === 'en' ? (p.name_en || p.name) : p.name) + '">',
     '<meta property="og:description" content="' + escAttr(desc) + '">',
     '<meta property="og:url" content="' + escAttr(base + productPath(p)) + '">',
     '<meta property="og:image" content="' + escAttr(base + ogImg) + '">',
-    '<meta property="og:image:width" content="1200">',
-    '<meta property="og:image:height" content="630">',
-    '<meta property="og:image:type" content="image/jpeg">',
+    // Only the pre-rendered /og/*.jpg files are exactly 1200x630; a raw product photo keeps its own size.
+    (ogImg === img ? '' : '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/jpeg">'),
     '<meta property="og:image:alt" content="' + escAttr(p.name) + '">',
     '<meta property="og:locale" content="ar_EG">',
     '<meta name="twitter:card" content="summary_large_image">',
