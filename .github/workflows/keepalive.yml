@@ -33,7 +33,9 @@ jobs:
             # 750 free instance-hours a month and a service awake 24/7 uses 744 of them
             # in a 31-day month, so there is no reserve: adding any second free service
             # to this workspace would suspend both. A weekly usage check watches for it.
-            curl -fsS --max-time 90 -o /dev/null https://bright-store.onrender.com/healthz || true
+            # Log the status code so a silent streak of failures shows up in the run.
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 https://bright-store.onrender.com/healthz || echo 000)
+            echo "$(date -u +%H:%M:%S) healthz=$code"
             sleep 240
           done
       - name: Hand over to the next run

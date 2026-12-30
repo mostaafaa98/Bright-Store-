@@ -1,0 +1,32 @@
+name: keepalive-fallback
+# Safety net for the long-running keepalive chain.
+#
+# keepalive.yml holds one run that pings every 4 minutes and hands over to the next
+# run when it ends. If that handover ever fails (a cancelled run, a runner killed at
+# the limit, an API hiccup) the store is left unpinned until the 6-hourly watchdog.
+# This workflow fires on its own cron so a broken chain costs minutes, not hours.
+#
+# GitHub throttles frequent schedules, so this is a backstop, not the primary pinger.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: keepalive-fallback
+  cancel-in-progress: true
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wake the store if it is asleep
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 https://bright-store.onrender.com/healthz || echo 000)
+            echo "attempt $i: healthz=$code"
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "store did not answer 200 after three attempts"
+          exit 1
