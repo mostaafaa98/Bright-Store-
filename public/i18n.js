@@ -1,7 +1,10 @@
 /* Storefront English translation layer. Arabic is the source language; the admin area stays Arabic. */
 (function () {
   if (document.documentElement.lang !== 'en') return;
-  // English display and text faces are self-hosted in /fonts and declared in fonts.css
+  // Latin/display faces are only used in English mode, so Arabic visitors never fetch them
+  var gf = document.createElement('link'); gf.rel = 'stylesheet';
+  gf.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cormorant+Garamond:wght@500;600;700&family=Amiri:wght@400;700&display=swap';
+  document.head.appendChild(gf);
   var D = {
     'إنستا باي (QR أو رقم)': 'InstaPay (QR or number)',
     'العدد': 'Count', 'مشاركة': 'Share', 'الأسعار': 'Prices', 'الألوان المتاحة': 'Available colors',
