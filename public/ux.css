@@ -94,3 +94,46 @@ bdi{unicode-bidi:isolate}
 
 a.card{text-decoration:none;color:inherit}
 .ct a.g.sm{display:inline-block;text-decoration:none;text-align:center}
+
+/* ===== لوحة التحكم على الموبايل (≤700px) — مفيش أي تأثير على الديسكتوب ===== */
+@media(max-width:700px){
+  /* 1) شريط التابات: سطر واحد بيتزحلق أفقي، شرائح صغيرة */
+  .adm{display:block}
+  .side{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:8px;
+    overflow-x:auto;overflow-y:hidden;position:static!important;height:auto!important;max-height:none!important;
+    padding:8px!important;border-radius:14px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .side::-webkit-scrollbar{display:none}
+  .sl{flex:0 0 auto!important;align-self:center!important;height:auto!important;min-height:38px!important;max-height:44px;
+    white-space:nowrap;border-radius:999px!important;padding:6px 14px!important;font-size:13px;line-height:1.15}
+  .sl svg{width:16px;height:16px;flex:none}
+  /* صندوق المعاينة يبقى شريحة صغيرة في آخر الشريط بدل ما يعلي السطر */
+  .side .pvbox{display:flex;align-items:center;gap:6px;flex:0 0 auto;margin:0!important;padding:0 4px!important;
+    min-width:0!important;border:0!important;background:transparent!important}
+  .side .pvbox label,.side .pvbox small{display:none!important}
+  .side .pvbox select{width:auto!important;min-width:130px;max-width:170px;padding:7px 10px!important;
+    font-size:12.5px!important;border-radius:999px!important}
+
+  /* 2) فلاتر الطلبات: عمود واحد بعرض الشاشة */
+  .flt{grid-template-columns:1fr!important;gap:10px!important}
+  .flt>button{width:100%;margin:0}
+
+  /* 3) صفوف الفورمز: كل خانة بعرض الشاشة */
+  .row>*{flex:1 1 100%!important;min-width:0}
+
+  /* 4) الجداول اللي مش كروت: تتزحلق أفقي بدل ما تتزنق */
+  .panel.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .panel.scroll>table{min-width:620px}
+
+  /* 5) جدول الطلبات: كارت لكل طلب */
+  .panel.scroll:has(table.ocards){overflow-x:visible}
+  table.ocards{min-width:0!important;width:100%;border-collapse:separate;border-spacing:0}
+  table.ocards tr:first-child{display:none}
+  table.ocards tr{display:block;border:1px solid var(--line);border-radius:16px;background:var(--paper);
+    padding:12px 14px;margin-bottom:12px}
+  table.ocards td{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;
+    border:0!important;padding:7px 0!important;text-align:start;background:none!important}
+  table.ocards td+td{border-top:1px dashed var(--line)!important}
+  table.ocards td::before{content:attr(data-l);flex:0 0 78px;color:var(--mut);font-size:12px;font-weight:700;
+    padding-top:2px;white-space:nowrap}
+  table.ocards td:not([data-l])::before{content:''}
+}

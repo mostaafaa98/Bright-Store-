@@ -449,6 +449,14 @@
     return '<div class="pvbox"><label>معاينة كزائر من</label><select id="pvsel">' + PVL.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === cur ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>' + (cur ? '<button type="button" class="g sm" data-act="pvoff">رجوع للعرض الطبيعي</button>' : '') + '<small class="mut">بتتغير على متصفحك إنت بس، ومحدش تاني بيتأثر.</small></div>';
   }
   function side() { return Object.keys(TABS).filter(tabOk).map(function (k) { return '<button class="sl' + (S.A.tab === k ? ' on' : '') + '" data-act="tab" data-v="' + k + '">' + ic(TAB_IC[k]) + '<span>' + TABS[k] + '</span></button>'; }).join('') + pvBox(); }
+  // على الموبايل الشريط بيتزحلق أفقي، فالتاب المفتوح بيتظبط في وسط الشاشة لوحده
+  function sideReveal() {
+    var on = document.querySelector('.side .sl.on'), box = document.querySelector('.side');
+    if (!on || !box || box.scrollWidth <= box.clientWidth + 2) return;
+    var a = on.getBoundingClientRect(), c = box.getBoundingClientRect();
+    // RTL: scrollLeft بيبقى سالب، فبنزود الفرق من غير قصّ عند الصفر
+    box.scrollLeft = box.scrollLeft + (a.left - c.left) - (box.clientWidth - a.width) / 2;
+  }
   function pvSet(c) {
     api('/admin/preview', { method: 'POST', body: { country: c } }).then(function () { location.reload(); }).catch(function (x) { toast(x.message); });
   }
@@ -517,6 +525,7 @@
     var body = $('#abody');
     if (!body) { app.innerHTML = '<div class="adm"><aside class="side" id="side">' + side() + '</aside><section id="abody"></section></div>'; body = $('#abody'); } else $('#side').innerHTML = side();
     ({ home: aHome, products: aProducts, colors: aColors, orders: aOrders, projects: aProjects, reports: aReports, audit: aAudit, settings: aSettings, users: aUsers }[S.A.tab])(body);
+    setTimeout(sideReveal, 0);
   }
   function aHome(b) {
     api('/admin/stats').then(function (s) { S.A.stats = s; paintHome(b); })
@@ -637,8 +646,8 @@
       S.A.os = os;
       var banner = al.length ? '<div class="panel nfail"><h3>⚠ إشعار تليجرام لطلب لم يوصل</h3>' + al.map(function (a) { return '<div class="nrow"><b>طلب #' + a.order_id + '</b> <span class="mut">' + esc(a.reason || '') + ' · ' + esc(a.at || '') + '</span></div>'; }).join('') + '<p style="margin:10px 0 0"><button type="button" class="g sm" data-act="nclear">تم الاطلاع</button></p></div>' : '';
       b.innerHTML = banner + '<form class="panel" id="of"><div class="flt"><div><label>من</label><input type="date" name="from" value="' + esc(F.from || '') + '"></div><div><label>إلى</label><input type="date" name="to" value="' + esc(F.to || '') + '"></div><div><label>المحافظة</label><select name="governorate">' + opts(zs, F.governorate, 'الكل') + '</select></div><div><label>حالة الطلب</label><select name="status">' + opts(ST, F.status, 'الكل') + '</select></div><div><label>حالة الدفع</label><select name="payment_status">' + opts(PS, F.payment_status, 'الكل') + '</select></div><div><label>طريقة الدفع</label><select name="payment_method">' + opts(PM, F.payment_method, 'الكل') + '</select></div><div><label>بحث (اسم/هاتف/رقم)</label><input name="q" value="' + esc(F.q || '') + '"></div><button>تطبيق</button><button type="button" class="g" data-act="oreset">مسح</button><button type="button" data-act="oxlsx" style="background:#15803d">تصدير Excel</button></div></form>' +
-        '<div class="panel scroll"><h3>الطلبات (' + os.length + ')</h3>' + (can('orders_delete') && os.some(function (o) { return o.status === 'cancelled'; }) ? '<button type="button" class="g sm" data-act="opurge">🗑 حذف كل الطلبات الملغاة</button>' : '') + '<table><tr><th>#</th><th>العميل</th><th>الأصناف</th><th>الإجمالي</th><th>الدفع</th><th>الحالة</th></tr>' + os.map(function (o) {
-          return '<tr><td>' + o.id + '<br><span class="mut">' + esc(o.local_at) + '</span><br><button type="button" class="g sm" data-act="oedit" data-id="' + o.id + '">تعديل</button></td><td>' + esc(o.name) + '<br><span class="mut">' + esc(o.phone) + '<br>' + esc(o.governorate) + (o.area ? ' / ' + esc(o.area) : '') + '<br>' + esc(o.address) + (o.note ? '<br>📝 ' + esc(o.note) : '') + '</span></td><td>' + o.items.map(function (i) { return esc(i.name) + (i.color ? ' [' + esc(i.color) + ']' : '') + ' ×' + i.qty; }).join('<br>') + '</td><td>' + egp(o.total_cents) + '</td><td>' + PM[o.payment_method] + '<br>' + sel(PS, o.payment_status, o.id, 'payment_status') + (o.payment_ref ? '<br><span class="mut">مرجع: ' + esc(o.payment_ref) + '</span>' : '') + '</td><td>' + sel(ST, o.status, o.id, 'status') + (can('orders_delete') && (S.user.role === 'admin' || o.status === 'cancelled') ? '<br><button type="button" class="g sm" data-act="odel" data-id="' + o.id + '">حذف الطلب</button>' : '') + '</td></tr>';
+        '<div class="panel scroll"><h3>الطلبات (' + os.length + ')</h3>' + (can('orders_delete') && os.some(function (o) { return o.status === 'cancelled'; }) ? '<button type="button" class="g sm" data-act="opurge">🗑 حذف كل الطلبات الملغاة</button>' : '') + '<table class="ocards"><tr><th>#</th><th>العميل</th><th>الأصناف</th><th>الإجمالي</th><th>الدفع</th><th>الحالة</th></tr>' + os.map(function (o) {
+          return '<tr><td data-l="#">' + o.id + '<br><span class="mut">' + esc(o.local_at) + '</span><br><button type="button" class="g sm" data-act="oedit" data-id="' + o.id + '">تعديل</button></td><td data-l="العميل">' + esc(o.name) + '<br><span class="mut">' + esc(o.phone) + '<br>' + esc(o.governorate) + (o.area ? ' / ' + esc(o.area) : '') + '<br>' + esc(o.address) + (o.note ? '<br>📝 ' + esc(o.note) : '') + '</span></td><td data-l="الأصناف">' + o.items.map(function (i) { return esc(i.name) + (i.color ? ' [' + esc(i.color) + ']' : '') + ' ×' + i.qty; }).join('<br>') + '</td><td data-l="الإجمالي">' + egp(o.total_cents) + '</td><td data-l="الدفع">' + PM[o.payment_method] + '<br>' + sel(PS, o.payment_status, o.id, 'payment_status') + (o.payment_ref ? '<br><span class="mut">مرجع: ' + esc(o.payment_ref) + '</span>' : '') + '</td><td data-l="الحالة">' + sel(ST, o.status, o.id, 'status') + (can('orders_delete') && (S.user.role === 'admin' || o.status === 'cancelled') ? '<br><button type="button" class="g sm" data-act="odel" data-id="' + o.id + '">حذف الطلب</button>' : '') + '</td></tr>';
         }).join('') + '</table></div>';
     });
   }
