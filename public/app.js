@@ -696,6 +696,7 @@
       b.innerHTML = '<form class="panel" id="sf"><h3>إعدادات المتجر</h3><div class="row">' + g('shop_name', 'اسم المتجر') + g('half_min', 'حد إضافي 2 (غير مستخدم)', 'number') + g('whole_min', 'حد إضافي 3 (غير مستخدم)', 'number') + '</div><div class="row">' + g('whatsapp_number', 'واتساب برايت (دولي: 2010xxxxxxxx)') + '</div>' +
         '<h3>الدفع</h3><div class="row">' + g('wallet_number', 'رقم المحفظة الإلكترونية') + g('wallet_name', 'اسم صاحب المحفظة') + '</div><div class="row">' + g('instapay_number', 'رقم إنستا باي') + g('instapay_handle', 'عنوان إنستا باي (name@instapay)') + g('instapay_link', 'رابط دفع إنستا باي (ipn.eg)') + '</div><div class="row"><div><label>QR إنستا باي (صورة)</label><input type="file" accept="image/*" data-act="qrfile"></div><img id="qrp" class="qr" style="max-width:120px;' + (s.instapay_qr ? '' : 'display:none') + '" src="' + esc(s.instapay_qr) + '"></div>' +
         '<h3>إشعارات الطلبات على تيليجرام</h3><p class="mut">أنشئ بوتاً من @BotFather وخذ التوكن، ثم أرسل له رسالة وخذ معرّف المحادثة (Chat ID) من @userinfobot، أو أضف البوت لجروب واستخدم معرّفه.</p><div class="row">' + g('telegram_token', 'Bot Token') + g('telegram_chat', 'Chat ID') + '</div><p id="m"></p><button>حفظ الإعدادات</button> <button type="button" class="g" data-act="tgtest">إرسال رسالة اختبار</button></form>' +
+        '<form class="panel" id="pwf"><h3>تغيير كلمة السر</h3><p class="mut">كلمة السر بتاعت حسابك اللي داخل بيه دلوقتي. اكتب الحالية، وبعدها الجديدة مرتين.</p><div class="row">' + f('currentPassword', 'كلمة السر الحالية', 'password') + f('newPassword', 'كلمة السر الجديدة', 'password') + f('newPassword2', 'تأكيد كلمة السر الجديدة', 'password') + '</div><p id="pwm" class="mut"></p><button>تغيير كلمة السر</button></form>' +
         '<div class="panel"><h3>نسخة احتياطية</h3><p class="mut">حمّل نسخة من قاعدة البيانات (طلبات، منتجات، حسابات) واحتفظ بها بعيداً عن السيرفر.</p><button data-act="backup" class="g">تنزيل نسخة احتياطية</button></div>';
     });
   }
@@ -903,6 +904,17 @@
         var id = S.edit || r.id; return api('/admin/products/' + id + '/colors', { method: 'PUT', body: { ids: d.has_colors ? Object.keys(S.pc).filter(function (c) { return S.pc[c]; }) : [] } }).then(function () { return id; });
       }).then(function (id) { S.edit = id; S.pcInit = false; toast('تم الحفظ ✓'); aProducts($('#abody')); }).catch(bad); }
     else if (fm.id === 'cf') api('/admin/colors/bulk', { method: 'POST', body: { text: d.text, addToAll: !!d.addToAll } }).then(function (r) { toast('تم استيراد ' + r.imported + ' لون'); aColors($('#abody')); }).catch(bad);
+    else if (fm.id === 'pwf') {
+      var pwm = $('#pwm'), pset = function (cls, t) { if (pwm) { pwm.className = cls; pwm.textContent = t; } };
+      if (!d.currentPassword || !d.newPassword) { pset('err', 'اكتب كلمة السر الحالية والجديدة'); again(); return; }
+      if (d.newPassword !== d.newPassword2) { pset('err', 'كلمة السر الجديدة وتأكيدها مش متطابقين'); again(); return; }
+      if (String(d.newPassword).length < 8) { pset('err', 'كلمة السر الجديدة 8 أحرف على الأقل'); again(); return; }
+      pset('mut', 'بيتم التغيير…');
+      api('/auth/change-password', { method: 'POST', body: { currentPassword: d.currentPassword, newPassword: d.newPassword } })
+        .then(function () { fm.reset(); pset('ok', 'تم تغيير كلمة السر ✓ استخدم الجديدة في الدخول بعد كده'); toast('تم تغيير كلمة السر ✓'); })
+        .catch(function (x) { pset('err', x.message); })
+        .then(again);
+    }
     else if (fm.id === 'sf') { d.instapay_qr = S.qr || ''; api('/admin/settings', { method: 'PUT', body: d }).then(function () { toast('تم الحفظ ✓'); return api('/config').then(function (c) { S.cfg = c; }); }).then(again).catch(bad); }
     else if (fm.id === 'zf') api('/admin/zones', { method: 'PUT', body: { zones: Array.prototype.map.call(fm.querySelectorAll('[data-zone]'), function (i) { return { name: i.dataset.zone, fee: i.value, active: fm.querySelector('[data-zon="' + i.dataset.zone + '"]').checked }; }) } }).then(function () { toast('تم حفظ الشحن ✓'); return api('/config').then(function (c) { S.cfg = c; }); }).then(again).catch(function (x) { toast(x.message); again(); });
     else if (fm.id === 'uf') api('/admin/users', { method: 'POST', body: { name: d.name, email: d.email, password: d.password, perms: Object.keys(PERM_L).filter(function (k) { return d['perm_' + k]; }) } }).then(function () { toast('تم إنشاء الحساب ✓'); aUsers($('#abody')); }).catch(bad);

@@ -248,6 +248,20 @@ app.post('/api/auth/login', authLimiter, wrap((req, res) => {
     return fail(res, 401, 'البريد أو كلمة المرور غير صحيحة');
   res.json({ token: sign(u), user: { id: u.id, role: u.role, name: u.name, perms: permsOf(u) } });
 }));
+// تغيير كلمة السر للحساب الحالي: بيطلب كلمة السر الحالية، وبيشتغل لأي حساب مسجّل (أدمن أو موظف أو عميل).
+app.post('/api/auth/change-password', auth, authLimiter, wrap((req, res) => {
+  const cur = req.body.currentPassword, next = req.body.newPassword;
+  const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
+  if (!u || u.active === 0) return fail(res, 404, 'الحساب غير موجود');
+  if (typeof cur !== 'string' || !cur || !bcrypt.compareSync(cur, u.password))
+    return fail(res, 400, 'كلمة المرور الحالية غير صحيحة');
+  if (typeof next !== 'string' || next.length < 8 || next.length > 100)
+    return fail(res, 400, 'كلمة المرور الجديدة 8 أحرف على الأقل');
+  if (next === cur) return fail(res, 400, 'كلمة المرور الجديدة لازم تكون مختلفة عن الحالية');
+  db.prepare('UPDATE users SET password=? WHERE id=?').run(bcrypt.hashSync(next, 10), u.id);
+  audit(u.name, 'status', { id: null, name: 'حساب ' + u.name }, 'تغيير كلمة المرور');
+  res.json({ ok: true });
+}));
 app.get('/api/me', auth, (req, res) => { const u = db.prepare('SELECT id,name,role,perms,active FROM users WHERE id=?').get(req.user.id); if (!u || u.active === 0) return fail(res, 401, 'يلزم تسجيل الدخول'); res.json({ user: { id: u.id, role: u.role, name: u.name, perms: permsOf(u) } }); });
 
 // ---------- Public catalog ----------
