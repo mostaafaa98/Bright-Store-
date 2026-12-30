@@ -137,3 +137,17 @@ a.card{text-decoration:none;color:inherit}
     padding-top:2px;white-space:nowrap}
   table.ocards td:not([data-l])::before{content:''}
 }
+
+/* فلاتر الطلبات على الموبايل: مطوية افتراضيًا، وخانتين في السطر، والأزرار في سطر واحد */
+@media(min-width:701px){ .flt-toggle{display:none!important} }
+@media(max-width:700px){
+  .flt-toggle{display:flex;align-items:center;justify-content:center;width:100%;min-height:42px;
+    background:var(--mist)!important;color:var(--ink)!important;border:1px solid var(--line)!important;
+    box-shadow:none!important;font-weight:700;font-size:14px;border-radius:12px!important}
+  #of .flt{display:none}
+  #of.open .flt{display:grid;grid-template-columns:repeat(6,1fr)!important;gap:10px!important;margin-top:10px}
+  #of .flt>div{grid-column:span 3}
+  #of .flt>div:nth-child(7){grid-column:span 6}
+  #of .flt>button{grid-column:span 2;width:100%;min-width:0;margin:0;font-size:12.5px;padding:0 4px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:42px}
+}
